@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  assignUniqueDedupHashes,
   lookupInRuleMap,
   merchantKeyFromDescription,
   stableMerchantKeyFromNormalized,
@@ -37,5 +38,16 @@ describe("merchant key stability", () => {
     );
 
     expect(result).toBe("cat-1");
+  });
+});
+
+describe("assignUniqueDedupHashes", () => {
+  it("suffixes repeated purchases so both can be saved", () => {
+    expect(assignUniqueDedupHashes(["uber", "ifood", "uber", "uber"])).toEqual([
+      "uber",
+      "ifood",
+      "uber|2",
+      "uber|3",
+    ]);
   });
 });

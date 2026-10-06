@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getActiveScope } from "@/lib/scope";
 import { getProfile } from "@/lib/actions/profile";
 import {
+  assignUniqueDedupHashes,
   buildDedupHash,
   lookupInRuleMap,
   stableMerchantKeyFromNormalized,
@@ -17,6 +18,20 @@ interface SplitRuleEntry {
   person_ids: string[];
 }
 
+export type ConfirmImportResult =
+  | { importId: string | null; importedCount: number; skippedCount: number }
+  | { error: string };
+
+function friendlyImportError(message: string): string {
+  if (/duplicate key|transactions_dedup_unique|23505/i.test(message)) {
+    return "Não foi possível gravar a fatura porque há lançamentos iguais na mesma data, valor e estabelecimento.";
+  }
+  if (/invalid input syntax for type date/i.test(message)) {
+    return "Uma das datas da fatura está em um formato inválido.";
+  }
+  return message;
+}
+
 export async function confirmImport(params: {
   accountId: string;
   referenceMonth: string;
@@ -25,10 +40,31 @@ export async function confirmImport(params: {
   filePath?: string;
   transactions: ParsedTransaction[];
   installmentProjections: ParsedInstallmentProjection[];
-}) {
+}): Promise<ConfirmImportResult> {
   const supabase = await createClient();
+
+  try {
+    return await saveImport(supabase, params);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Erro na importação";
+    return { error: friendlyImportError(message) };
+  }
+}
+
+async function saveImport(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  params: {
+    accountId: string;
+    referenceMonth: string;
+    fileName: string;
+    fileType: "csv" | "pdf";
+    filePath?: string;
+    transactions: ParsedTransaction[];
+    installmentProjections: ParsedInstallmentProjection[];
+  }
+): Promise<ConfirmImportResult> {
   const profile = await getProfile();
-  if (!profile) throw new Error("Não autenticado");
+  if (!profile) return { error: "Não autenticado" };
 
   const { scope, householdId } = getActiveScope(profile);
 
@@ -49,7 +85,7 @@ export async function confirmImport(params: {
     .single();
 
   if (importError || !importRow) {
-    throw new Error(importError?.message ?? "Erro ao criar importação");
+    return { error: importError?.message ?? "Erro ao criar importação" };
   }
 
   const scopeFilter = scope === "household" ? "household_id" : "user_id";
@@ -100,44 +136,66 @@ export async function confirmImport(params: {
     }
   }
 
-  const rows = params.transactions
-    .filter((tx) => !tx.isPayment)
-    .map((tx) => {
-      const categoryId = lookupInRuleMap(
-        ruleMap,
-        tx.merchantKey,
-        params.accountId,
-        tx.description
-      ) ?? null;
+  const candidates = params.transactions.filter((tx) => !tx.isPayment);
+  const dedupHashes = assignUniqueDedupHashes(
+    candidates.map((tx) =>
+      buildDedupHash({
+        accountId: params.accountId,
+        cardId: tx.cardId,
+        date: tx.date,
+        amountCents: tx.amountCents,
+        merchantKey: tx.merchantKey,
+        installmentCurrent: tx.installmentCurrent,
+      })
+    )
+  );
 
-      return {
-        user_id: profile.id,
-        household_id: scope === "household" ? householdId : null,
-        scope,
-        account_id: params.accountId,
-        card_id: tx.cardId ?? null,
-        import_id: importRow.id,
-        reference_month: params.referenceMonth,
-        transaction_date: tx.date,
-        description: tx.description,
-        merchant_key: tx.merchantKey,
-        amount_cents: tx.amountCents,
-        installment_current: tx.installmentCurrent,
-        installment_total: tx.installmentTotal,
-        category_id: categoryId,
-        is_payment: tx.isPayment,
-        is_iof: tx.isIof,
-        auto_categorized: Boolean(categoryId),
-        dedup_hash: buildDedupHash({
-          accountId: params.accountId,
-          cardId: tx.cardId,
-          date: tx.date,
-          amountCents: tx.amountCents,
-          merchantKey: tx.merchantKey,
-          installmentCurrent: tx.installmentCurrent,
-        }),
-      };
-    });
+  const { data: existingRows, error: existingError } = candidates.length
+    ? await supabase
+        .from("transactions")
+        .select("dedup_hash")
+        .eq("account_id", params.accountId)
+        .in("dedup_hash", dedupHashes)
+    : { data: [], error: null };
+
+  if (existingError) {
+    await supabase
+      .from("statement_imports")
+      .update({ status: "error", error_message: existingError.message })
+      .eq("id", importRow.id);
+    return { error: friendlyImportError(existingError.message) };
+  }
+
+  const existingHashes = new Set((existingRows ?? []).map((row) => row.dedup_hash));
+  const fresh = candidates
+    .map((tx, index) => ({ tx, dedupHash: dedupHashes[index] }))
+    .filter((item) => !existingHashes.has(item.dedupHash));
+
+  const rows = fresh.map(({ tx, dedupHash }) => {
+    const categoryId =
+      lookupInRuleMap(ruleMap, tx.merchantKey, params.accountId, tx.description) ?? null;
+
+    return {
+      user_id: profile.id,
+      household_id: scope === "household" ? householdId : null,
+      scope,
+      account_id: params.accountId,
+      card_id: tx.cardId ?? null,
+      import_id: importRow.id,
+      reference_month: params.referenceMonth,
+      transaction_date: tx.date,
+      description: tx.description,
+      merchant_key: tx.merchantKey,
+      amount_cents: tx.amountCents,
+      installment_current: tx.installmentCurrent,
+      installment_total: tx.installmentTotal,
+      category_id: categoryId,
+      is_payment: tx.isPayment,
+      is_iof: tx.isIof,
+      auto_categorized: Boolean(categoryId),
+      dedup_hash: dedupHash,
+    };
+  });
 
   let insertedTransactions: { id: string; merchant_key: string; amount_cents: number }[] = [];
 
@@ -152,7 +210,7 @@ export async function confirmImport(params: {
         .from("statement_imports")
         .update({ status: "error", error_message: txError.message })
         .eq("id", importRow.id);
-      throw new Error(txError.message);
+      return { error: friendlyImportError(txError.message) };
     }
 
     insertedTransactions = inserted ?? [];
@@ -192,39 +250,43 @@ export async function confirmImport(params: {
     }
   }
 
-  const scheduleRows = [
-    ...params.transactions
-      .filter((tx) => tx.installmentCurrent && tx.installmentTotal && !tx.isPayment)
-      .map((tx) => ({
-        user_id: profile.id,
-        household_id: scope === "household" ? householdId : null,
-        scope,
-        account_id: params.accountId,
-        card_id: tx.cardId ?? null,
-        transaction_id: null,
-        merchant_key: tx.merchantKey,
-        description: tx.description,
-        installment_amount_cents: tx.amountCents,
-        installment_current: tx.installmentCurrent!,
-        installment_total: tx.installmentTotal!,
-        reference_month: params.referenceMonth,
-        source: "transaction" as const,
-      })),
-    ...params.installmentProjections.map((proj) => ({
-      user_id: profile.id,
-      household_id: scope === "household" ? householdId : null,
-      scope,
-      account_id: params.accountId,
-      transaction_id: null,
-      merchant_key: proj.merchantKey,
-      description: proj.description,
-      installment_amount_cents: proj.amountCents,
-      installment_current: proj.installmentCurrent,
-      installment_total: proj.installmentTotal,
-      reference_month: params.referenceMonth,
-      source: "itau_projection" as const,
-    })),
-  ];
+  const installmentTransactions = fresh
+    .map(({ tx }) => tx)
+    .filter((tx) => tx.installmentCurrent && tx.installmentTotal);
+
+  const scheduleRows = rows.length
+    ? [
+        ...installmentTransactions.map((tx) => ({
+          user_id: profile.id,
+          household_id: scope === "household" ? householdId : null,
+          scope,
+          account_id: params.accountId,
+          card_id: tx.cardId ?? null,
+          transaction_id: null,
+          merchant_key: tx.merchantKey,
+          description: tx.description,
+          installment_amount_cents: tx.amountCents,
+          installment_current: tx.installmentCurrent!,
+          installment_total: tx.installmentTotal!,
+          reference_month: params.referenceMonth,
+          source: "transaction" as const,
+        })),
+        ...params.installmentProjections.map((proj) => ({
+          user_id: profile.id,
+          household_id: scope === "household" ? householdId : null,
+          scope,
+          account_id: params.accountId,
+          transaction_id: null,
+          merchant_key: proj.merchantKey,
+          description: proj.description,
+          installment_amount_cents: proj.amountCents,
+          installment_current: proj.installmentCurrent,
+          installment_total: proj.installmentTotal,
+          reference_month: params.referenceMonth,
+          source: "itau_projection" as const,
+        })),
+      ]
+    : [];
 
   if (scheduleRows.length > 0) {
     await supabase.from("installment_schedules").insert(scheduleRows);
@@ -239,5 +301,9 @@ export async function confirmImport(params: {
   revalidatePath("/");
   revalidatePath("/planejamento");
 
-  return { importId: importRow.id, importedCount: rows.length };
+  return {
+    importId: importRow.id,
+    importedCount: rows.length,
+    skippedCount: candidates.length - fresh.length,
+  };
 }

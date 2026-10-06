@@ -211,7 +211,15 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
           transactions: transactions.map(({ _id, ...tx }) => tx),
           installmentProjections,
         });
-        toast.success(`${result.importedCount} transações importadas`);
+        if ("error" in result) {
+          toast.error(result.error);
+          return;
+        }
+        if (result.importedCount === 0) {
+          toast.message("Nenhum lançamento novo. Essa fatura já foi importada.");
+        } else {
+          toast.success(`${result.importedCount} transações importadas`);
+        }
         setTransactions([]);
         setInstallmentProjections([]);
         setWarnings([]);

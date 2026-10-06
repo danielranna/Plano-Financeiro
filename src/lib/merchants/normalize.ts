@@ -90,3 +90,14 @@ export function buildDedupHash(params: {
     installment,
   ].join("|");
 }
+
+/** Keeps repeated purchases (same day, merchant and amount) instead of colliding. */
+export function assignUniqueDedupHashes(hashes: string[]): string[] {
+  const seen = new Map<string, number>();
+
+  return hashes.map((hash) => {
+    const occurrence = (seen.get(hash) ?? 0) + 1;
+    seen.set(hash, occurrence);
+    return occurrence === 1 ? hash : `${hash}|${occurrence}`;
+  });
+}
