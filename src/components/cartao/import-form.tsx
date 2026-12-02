@@ -44,6 +44,17 @@ function parseMoneyToCents(value: string): number | null {
   return Math.round(amount * 100);
 }
 
+function transactionMonth(tx: { referenceMonth?: string; date: string }) {
+  return tx.referenceMonth ?? tx.date.slice(0, 7);
+}
+
+function monthName(referenceMonth: string) {
+  const [year, month] = referenceMonth.split("-").map(Number);
+  if (!year || !month) return referenceMonth;
+  const label = new Date(year, month - 1, 1).toLocaleDateString("pt-BR", { month: "long" });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
 function resolveCardId(
   cardLastDigits: string | undefined,
   cards: CreditCard[]
@@ -100,11 +111,18 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
     [transactions]
   );
 
+  const visibleTransactions = useMemo(() => {
+    if (!isChecking) return importableTransactions;
+    return importableTransactions.filter((tx) => transactionMonth(tx) === referenceMonth);
+  }, [importableTransactions, isChecking, referenceMonth]);
+
+  const otherMonthCount = importableTransactions.length - visibleTransactions.length;
+
   const missingCardCount = importableTransactions.filter((tx) => !tx.cardId).length;
 
   const totalCents = useMemo(
-    () => importableTransactions.reduce((sum, tx) => sum + tx.amountCents, 0),
-    [importableTransactions]
+    () => visibleTransactions.reduce((sum, tx) => sum + tx.amountCents, 0),
+    [visibleTransactions]
   );
 
   const expectedTotalCents = parseMoneyToCents(expectedTotal);
@@ -174,6 +192,7 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
         isPayment: false,
         isIof: false,
         cardId: accountCards.length === 1 ? accountCards[0].id : null,
+        referenceMonth: isChecking ? newDate.slice(0, 7) : undefined,
       },
     ]);
 
@@ -221,7 +240,7 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
             isIof: item.isIof,
             cardLastDigits: item.cardLastDigits,
             cardId: item.cardId,
-            referenceMonth: item.referenceMonth,
+            referenceMonth: isChecking ? transactionMonth(item) : item.referenceMonth,
           })),
           installmentProjections,
         });
@@ -300,7 +319,7 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>{isChecking ? "Mês (cada data vale por si)" : "Mês de referência"}</Label>
+              <Label>{isChecking ? "Mês na tela" : "Mês de referência"}</Label>
               <Input
                 type="month"
                 value={referenceMonth}
@@ -327,7 +346,7 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
 
           {isChecking ? (
             <p className="text-sm text-muted-foreground">
-              Débito da conta. Suba o PDF todo dia: o que já entrou fica de fora.
+              A lista mostra só o mês escolhido, do dia 1 ao último. O que for de outro mês entra nesse outro mês.
             </p>
           ) : accountCards.length === 0 ? (
             <p className="text-sm text-amber-700">
@@ -368,8 +387,13 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
               <div>
                 <CardTitle>Preview</CardTitle>
                 <CardDescription>
-                  {importableTransactions.length} lançamentos para importar
-                  {transactions.length !== importableTransactions.length
+                  {isChecking
+                    ? `${visibleTransactions.length} lançamentos em ${monthName(referenceMonth)}`
+                    : `${importableTransactions.length} lançamentos para importar`}
+                  {isChecking && otherMonthCount > 0
+                    ? ` · ${otherMonthCount} ficam no mês da própria data`
+                    : ""}
+                  {!isChecking && transactions.length !== importableTransactions.length
                     ? ` · ${transactions.length - importableTransactions.length} pagamentos ignorados`
                     : ""}
                   {installmentProjections.length
@@ -378,7 +402,9 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
                 </CardDescription>
               </div>
               <div className="text-right">
-                <p className="text-sm text-muted-foreground">Total calculado</p>
+                <p className="text-sm text-muted-foreground">
+                  {isChecking ? `Total de ${monthName(referenceMonth)}` : "Total calculado"}
+                </p>
                 <p className="text-2xl font-bold">{formatCurrency(totalCents)}</p>
               </div>
             </div>
@@ -386,7 +412,7 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
           <CardContent className="space-y-4">
             <div className="flex flex-wrap items-end gap-4 rounded-lg border bg-muted/30 p-4">
               <div className="space-y-2">
-                <Label>{isChecking ? "Total do extrato (para conferir)" : "Total da fatura (para conferir)"}</Label>
+                <Label>{isChecking ? "Total do mês (para conferir)" : "Total da fatura (para conferir)"}</Label>
                 <Input
                   placeholder="Ex: 1929,23"
                   value={expectedTotal}
@@ -440,6 +466,12 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
               </div>
             ) : null}
 
+            {isChecking && visibleTransactions.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Nada em {monthName(referenceMonth)}. Troque o mês para ver as outras datas.
+              </p>
+            ) : null}
+
             <div className="max-h-[480px] overflow-auto rounded-md border">
               <Table>
                 <TableHeader>
@@ -453,7 +485,7 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {importableTransactions.map((tx) => (
+                  {(isChecking ? visibleTransactions : importableTransactions).map((tx) => (
                     <TableRow key={tx._id}>
                       <TableCell className="whitespace-nowrap">{tx.date}</TableCell>
                       <TableCell>
