@@ -342,11 +342,24 @@ export interface Store {
   created_at: string;
 }
 
+export interface CatalogProduct {
+  id: string;
+  user_id: string;
+  household_id: string | null;
+  scope: ScopeType;
+  name: string;
+  brand: string | null;
+  default_unit: string;
+  created_at: string;
+}
+
 export interface PurchaseItem {
   id: string;
   purchase_id: string;
   user_id: string;
   name: string;
+  brand: string | null;
+  product_id: string | null;
   compare_key: string;
   category_slug: string;
   quantity: number;
@@ -379,6 +392,7 @@ export interface Purchase {
 
 export interface PurchaseDraftItem {
   name: string;
+  brand?: string | null;
   categorySlug: string;
   quantity: number;
   unit: string;

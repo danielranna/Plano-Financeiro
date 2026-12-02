@@ -3,6 +3,7 @@ export interface BudgetSummary {
   totalFixedCents: number;
   totalVariableCents: number;
   totalCardCents: number;
+  totalDebitCents: number;
   projectedBalanceCents: number;
 }
 
@@ -11,6 +12,7 @@ export function calculateBudgetSummary(params: {
   fixedExpenses: { amount_cents: number | null }[];
   variableExpenses: { amount_cents: number | null }[];
   cardCents?: number;
+  debitCents?: number;
 }): BudgetSummary {
   const totalIncomeCents = params.incomes.reduce(
     (sum, item) => sum + (item.amount_cents ?? 0),
@@ -25,15 +27,17 @@ export function calculateBudgetSummary(params: {
     0
   );
   const totalCardCents = params.cardCents ?? 0;
+  const totalDebitCents = params.debitCents ?? 0;
 
   const projectedBalanceCents =
-    totalIncomeCents - totalFixedCents - totalVariableCents - totalCardCents;
+    totalIncomeCents - totalFixedCents - totalVariableCents - totalCardCents - totalDebitCents;
 
   return {
     totalIncomeCents,
     totalFixedCents,
     totalVariableCents,
     totalCardCents,
+    totalDebitCents,
     projectedBalanceCents,
   };
 }

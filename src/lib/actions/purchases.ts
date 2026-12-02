@@ -6,8 +6,8 @@ import { getActiveScope } from "@/lib/scope";
 import { getProfile } from "@/lib/actions/profile";
 import { classifyTransactions } from "@/lib/actions/transactions";
 import { ITEM_UNITS } from "@/lib/purchases/catalog";
-import { compareKey, itemsTotalCents, lineTotalCents, statementDifferenceCents } from "@/lib/purchases/prices";
-import type { Purchase, PurchaseDraftItem, Store } from "@/types/database";
+import { itemsTotalCents, lineTotalCents, productCompareKey, statementDifferenceCents } from "@/lib/purchases/prices";
+import type { CatalogProduct, Purchase, PurchaseDraftItem, Store } from "@/types/database";
 
 const PURCHASE_SELECT =
   "*, store:stores(*), items:purchase_items(*), transaction:transactions(id, description, amount_cents, transaction_date, category:categories(name))";
@@ -70,6 +70,26 @@ export async function listStores(): Promise<Store[]> {
     throw new Error(error.message);
   }
   return data ?? [];
+}
+
+export async function listProducts(): Promise<CatalogProduct[]> {
+  const supabase = await createClient();
+  const profile = await getProfile();
+  if (!profile) return [];
+
+  const { scope, householdId } = getActiveScope(profile);
+  let query = supabase.from("products").select("*").order("name");
+  if (scope === "household" && householdId) {
+    query = query.eq("scope", "household").eq("household_id", householdId);
+  } else {
+    query = query.eq("scope", "personal").eq("user_id", profile.id);
+  }
+  const { data, error } = await query;
+  if (error) {
+    if (missingPurchaseTable(error)) return [];
+    throw new Error(error.message);
+  }
+  return (data ?? []) as CatalogProduct[];
 }
 
 export async function listPurchases(): Promise<Purchase[]> {
@@ -199,7 +219,8 @@ function cleanItems(items: PurchaseDraftItem[]) {
 
   return items
     .map((item) => ({
-      name: item.name.trim(),
+      name: item.name.trim().replace(/\s{2,}/g, " "),
+      brand: item.brand?.trim().replace(/\s{2,}/g, " ") || null,
       categorySlug: item.categorySlug.trim() || "outros",
       quantity: item.quantity,
       unit: allowedUnits.has(item.unit) ? item.unit : "un",
@@ -266,6 +287,65 @@ async function findOrCreateStore(params: {
   }
 
   if (error) throw new Error(error.message);
+  return data.id as string;
+}
+
+async function findOrCreateProduct(params: { name: string; brand: string | null; unit: string }) {
+  const supabase = await createClient();
+  const profile = await requireProfile();
+  const { scope, householdId } = getActiveScope(profile);
+  const name = params.name.trim().replace(/\s{2,}/g, " ");
+  const brand = params.brand?.trim().replace(/\s{2,}/g, " ") || null;
+  if (!name) throw new Error("Informe o produto");
+
+  let existingQuery = supabase.from("products").select("id").ilike("name", name).eq("default_unit", params.unit);
+  existingQuery = brand ? existingQuery.ilike("brand", brand) : existingQuery.is("brand", null);
+  if (scope === "household" && householdId) {
+    existingQuery = existingQuery.eq("scope", "household").eq("household_id", householdId);
+  } else {
+    existingQuery = existingQuery.eq("scope", "personal").eq("user_id", profile.id);
+  }
+  const { data: existing, error: existingError } = await existingQuery.maybeSingle();
+  if (existingError) {
+    if (missingPurchaseTable(existingError)) {
+      throw new Error("Rode a migration 013_products.sql no Supabase");
+    }
+    throw new Error(existingError.message);
+  }
+  if (existing) return existing.id as string;
+
+  const { data, error } = await supabase
+    .from("products")
+    .insert({
+      user_id: profile.id,
+      household_id: scope === "household" ? householdId : null,
+      scope,
+      name,
+      brand,
+      default_unit: params.unit,
+    })
+    .select("id")
+    .single();
+
+  if (error?.code === "23505") {
+    let again = supabase.from("products").select("id").ilike("name", name).eq("default_unit", params.unit);
+    again = brand ? again.ilike("brand", brand) : again.is("brand", null);
+    if (scope === "household" && householdId) {
+      again = again.eq("scope", "household").eq("household_id", householdId);
+    } else {
+      again = again.eq("scope", "personal").eq("user_id", profile.id);
+    }
+    const { data: raced, error: racedError } = await again.maybeSingle();
+    if (racedError || !raced) throw new Error(error.message);
+    return raced.id as string;
+  }
+
+  if (error) {
+    if (missingPurchaseTable(error)) {
+      throw new Error("Rode a migration 013_products.sql no Supabase");
+    }
+    throw new Error(error.message);
+  }
   return data.id as string;
 }
 
@@ -349,12 +429,21 @@ export async function savePurchaseDetail(input: {
 
   if (!purchaseId) throw new Error("Não foi possível salvar a compra");
 
+  const productIds = new Map<string, string>();
+  for (const item of items) {
+    const identity = `${productCompareKey(item.name, item.brand)}|${item.unit}`;
+    if (productIds.has(identity)) continue;
+    productIds.set(identity, await findOrCreateProduct(item));
+  }
+
   const { error: itemsError } = await supabase.from("purchase_items").insert(
     items.map((item, index) => ({
       purchase_id: purchaseId,
       user_id: profile.id,
       name: item.name,
-      compare_key: compareKey(item.name),
+      brand: item.brand,
+      product_id: productIds.get(`${productCompareKey(item.name, item.brand)}|${item.unit}`),
+      compare_key: productCompareKey(item.name, item.brand),
       category_slug: item.categorySlug,
       quantity: item.quantity,
       unit: item.unit,

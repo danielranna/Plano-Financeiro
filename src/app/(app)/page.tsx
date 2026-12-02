@@ -1,12 +1,15 @@
+import Link from "next/link";
 import { CategoryPieChart } from "@/components/charts/category-pie";
 import { ProjectionLineChart } from "@/components/charts/projection-line";
 import { BudgetComparisonChart } from "@/components/charts/budget-comparison";
 import { MonthCategoryComparisonSection } from "@/components/charts/month-category-comparison";
 import { PersonOwedChart } from "@/components/charts/person-owed";
+import { MonthNavigator } from "@/components/planejamento/month-navigator";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getBudgetDetails } from "@/lib/actions/budget";
 import { getInstallmentProjections } from "@/lib/actions/installments";
 import { getPeople } from "@/lib/actions/people";
+import { listPurchaseMarks } from "@/lib/actions/purchases";
 import { getAmountsOwedByPerson } from "@/lib/actions/splits";
 import {
   getAccountTotals,
@@ -14,19 +17,30 @@ import {
   getSpendingByCategory,
   getTransactions,
 } from "@/lib/actions/transactions";
+import { isStoreDetailCategory } from "@/lib/purchases/catalog";
 import { formatReferenceMonthLabel } from "@/lib/transactions/summary";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, toReferenceMonth } from "@/lib/utils";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ year?: string; month?: string }>;
+}) {
+  const params = await searchParams;
   const referenceMonths = await getReferenceMonths();
-  const referenceMonth =
-    referenceMonths[referenceMonths.length - 1] ??
-    (() => {
-      const now = new Date();
-      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-    })();
-
-  const [year, month] = referenceMonth.split("-").map(Number);
+  const now = new Date();
+  const fallbackMonth =
+    referenceMonths[referenceMonths.length - 1] ?? toReferenceMonth(now.getFullYear(), now.getMonth() + 1);
+  const [fallbackYear, fallbackMonthNumber] = fallbackMonth.split("-").map(Number);
+  const requestedYear = params.year ? Number(params.year) : fallbackYear;
+  const requestedMonth = params.month ? Number(params.month) : fallbackMonthNumber;
+  const year =
+    Number.isInteger(requestedYear) && requestedYear > 2000 ? requestedYear : fallbackYear;
+  const month =
+    Number.isInteger(requestedMonth) && requestedMonth >= 1 && requestedMonth <= 12
+      ? requestedMonth
+      : fallbackMonthNumber;
+  const referenceMonth = toReferenceMonth(year, month);
 
   const [
     spendingByCategory,
@@ -37,6 +51,7 @@ export default async function DashboardPage() {
     amountsOwed,
     allTransactions,
     people,
+    purchaseMarks,
   ] = await Promise.all([
     getSpendingByCategory(referenceMonth),
     getAccountTotals(referenceMonth),
@@ -46,6 +61,7 @@ export default async function DashboardPage() {
     getAmountsOwedByPerson(referenceMonth),
     getTransactions(),
     getPeople(),
+    listPurchaseMarks(),
   ]);
 
   const monthComparison =
@@ -68,27 +84,91 @@ export default async function DashboardPage() {
     };
   });
 
-  const totalSpent = transactions.reduce((sum, tx) => sum + tx.amount_cents, 0);
+  const closed = new Set(purchaseMarks.closedIds);
+  const debitTransactions = transactions.filter((tx) => tx.account?.account_type === "checking");
+  const creditTransactions = transactions.filter((tx) => tx.account?.account_type !== "checking");
+  const debitTotal = debitTransactions.reduce((sum, tx) => sum + tx.amount_cents, 0);
+  const creditTotal = creditTransactions.reduce((sum, tx) => sum + tx.amount_cents, 0);
+  const detailedTransactions = transactions.filter((tx) => closed.has(tx.id));
+  const detailedTotal = detailedTransactions.reduce((sum, tx) => sum + tx.amount_cents, 0);
+  const pendingDetail = transactions.filter(
+    (tx) => isStoreDetailCategory(tx.category?.name) && !closed.has(tx.id)
+  );
   const totalOwed = amountsOwed.reduce((sum, item) => sum + item.total, 0);
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Dashboard</h1>
-        <p className="text-muted-foreground">
-          Visão geral da fatura {formatReferenceMonthLabel(referenceMonth)}
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold">Dashboard</h1>
+          <p className="text-muted-foreground">
+            Débito e crédito de {formatReferenceMonthLabel(referenceMonth)}
+          </p>
+        </div>
+        <MonthNavigator year={year} month={month} basePath="/" />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Total gasto no cartão
+              Débito do mês
             </CardTitle>
           </CardHeader>
           <CardContent className="text-2xl font-bold">
-            {formatCurrency(totalSpent)}
+            {formatCurrency(debitTotal)}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Crédito do mês
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="text-2xl font-bold">
+            {formatCurrency(creditTotal)}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Compras que fecharam
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold">{formatCurrency(detailedTotal)}</p>
+            <p className="text-xs text-muted-foreground">
+              {detailedTransactions.length} {detailedTransactions.length === 1 ? "lançamento" : "lançamentos"}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Mercado e padaria sem detalhe
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <p className="text-2xl font-bold">{pendingDetail.length}</p>
+            {pendingDetail.length > 0 ? (
+              <ul className="space-y-1 text-sm">
+                {pendingDetail.slice(0, 4).map((tx) => (
+                  <li key={tx.id}>
+                    <Link href={`/compras/${tx.id}`} className="hover:underline">
+                      {tx.description} · {formatCurrency(tx.amount_cents)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted-foreground">Nada pendente neste mês.</p>
+            )}
+            <Link
+              href={`/cartao/transacoes?mes=${referenceMonth}&detalhe=faltando`}
+              className="text-sm text-muted-foreground hover:underline"
+            >
+              Ver o que falta detalhar
+            </Link>
           </CardContent>
         </Card>
         {totalOwed > 0 ? (

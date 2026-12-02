@@ -16,6 +16,7 @@ export default async function PrecosPage() {
     items: (purchase.items ?? []).map((item) => ({
       id: item.id,
       name: item.name,
+      brand: item.brand,
       compareKey: item.compare_key,
       categorySlug: item.category_slug,
       quantity: item.quantity,
@@ -29,8 +30,8 @@ export default async function PrecosPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Preços</h1>
-          <p className="text-muted-foreground">
-            O mesmo produto nas lojas em que você já detalhou uma compra do extrato.
+            <p className="text-muted-foreground">
+            O mesmo produto e a mesma marca, nas lojas em que você já detalhou a compra. Sem marca, como pão francês, compara só pelo nome.
           </p>
         </div>
         <Button variant="outline" asChild>

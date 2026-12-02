@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { productCategoryBySlug } from "@/lib/purchases/catalog";
-import { compareKey, formatIsoDate, priceGroups, type PricePurchase } from "@/lib/purchases/prices";
+import { compareKey, formatIsoDate, priceGroups, productDisplayName, type PricePurchase } from "@/lib/purchases/prices";
 import { formatCurrency } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -83,9 +83,9 @@ export function PriceBoard({
           <article key={group.key} className="rounded-xl border bg-card p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
-                <h2 className="text-xl font-semibold">{group.name}</h2>
+                <h2 className="text-xl font-semibold">{productDisplayName(group.name, group.brand)}</h2>
                 <p className="text-sm text-muted-foreground">
-                  {categoryName(group.category.slug)} · por {group.unit}
+                  {categoryName(group.category.slug)} · {group.brand ? group.brand : "sem marca"} · por {group.unit}
                   {group.points.length > 1
                     ? ` · de ${formatCurrency(group.cheapestCents)} a ${formatCurrency(group.highestCents)}`
                     : ""}

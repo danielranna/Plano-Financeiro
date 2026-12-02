@@ -28,6 +28,8 @@ export function CashFlowEntriesTab({
   variableExpenses,
   categories,
   cardCents,
+  debitCents,
+  debitCategoryIds,
   cardGrid,
 }: {
   budgetMonthId: string;
@@ -35,6 +37,8 @@ export function CashFlowEntriesTab({
   variableExpenses: BudgetVariableExpense[];
   categories: Category[];
   cardCents: number;
+  debitCents: number;
+  debitCategoryIds: string[];
   cardGrid: {
     months: string[];
     futureMonths: string[];
@@ -55,11 +59,15 @@ export function CashFlowEntriesTab({
   const incomes = entries.filter((e) => e.type === "income");
   const fixed = entries.filter((e) => e.type === "fixed_expense");
 
+  const spentOnDebit = new Set(debitCategoryIds);
   const summary = calculateBudgetSummary({
     incomes,
     fixedExpenses: fixed,
-    variableExpenses: variableExpenses.filter((v) => v.is_tracked),
+    variableExpenses: variableExpenses.filter(
+      (v) => v.is_tracked && !spentOnDebit.has(v.category_id)
+    ),
     cardCents,
+    debitCents,
   });
 
   return (
@@ -74,7 +82,7 @@ export function CashFlowEntriesTab({
         historyMonth={cardGrid.historyMonth}
       />
 
-      <div className="grid gap-4 md:grid-cols-5">
+      <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm text-muted-foreground">Receitas</CardTitle>
@@ -101,6 +109,14 @@ export function CashFlowEntriesTab({
         </Card>
         <Card>
           <CardHeader className="pb-2">
+            <CardTitle className="text-sm text-muted-foreground">Débito realizado</CardTitle>
+          </CardHeader>
+          <CardContent className="text-2xl font-bold">
+            {formatCurrency(summary.totalDebitCents)}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
             <CardTitle className="text-sm text-muted-foreground">Variáveis</CardTitle>
           </CardHeader>
           <CardContent className="text-2xl font-bold">
@@ -120,6 +136,12 @@ export function CashFlowEntriesTab({
           </CardContent>
         </Card>
       </div>
+      {debitCents > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          O débito é o que já saiu da conta neste mês. A meta variável das categorias que já
+          apareceram nesse débito não entra de novo no saldo.
+        </p>
+      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>

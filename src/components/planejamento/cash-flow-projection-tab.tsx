@@ -38,8 +38,8 @@ export function CashFlowProjectionTab({
         <div>
           <h2 className="text-lg font-semibold">Base compartilhada</h2>
           <p className="text-sm text-muted-foreground">
-            Saldo inicial + receitas − fixos − cartão = saldo final (sem variáveis). Os cenários
-            abaixo aplicam os gastos variáveis em cima disso.
+            Saldo inicial + receitas − fixos − cartão − débito realizado = saldo final (sem variáveis).
+            Os cenários abaixo aplicam os gastos variáveis em cima disso.
           </p>
         </div>
         <ScenariosPdfExport
@@ -116,6 +116,14 @@ export function CashFlowProjectionTab({
                 {formatCurrency(firstMonth.cardCents)}
               </CardContent>
             </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm text-muted-foreground">Débito (1º mês)</CardTitle>
+              </CardHeader>
+              <CardContent className="text-xl font-bold">
+                {formatCurrency(firstMonth.debitCents ?? 0)}
+              </CardContent>
+            </Card>
           </>
         ) : null}
       </div>
@@ -124,7 +132,7 @@ export function CashFlowProjectionTab({
         <p className="text-sm text-muted-foreground">
           {formatCurrency(baseFirstMonth.openingBalanceCents)} +{" "}
           {formatCurrency(firstMonth.incomeCents)} − {formatCurrency(firstMonth.fixedCents)} −{" "}
-          {formatCurrency(firstMonth.cardCents)} ={" "}
+          {formatCurrency(firstMonth.cardCents)} − {formatCurrency(firstMonth.debitCents ?? 0)} ={" "}
           <strong className="text-foreground">
             {formatCurrency(baseFirstMonth.closingBalanceCents)}
           </strong>

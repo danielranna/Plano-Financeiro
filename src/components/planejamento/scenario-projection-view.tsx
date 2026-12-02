@@ -52,6 +52,7 @@ export function ScenarioProjectionView({
                 <TableHead className="text-right">Receitas</TableHead>
                 <TableHead className="text-right">Fixos</TableHead>
                 <TableHead className="text-right">Cartão</TableHead>
+                <TableHead className="text-right">Débito</TableHead>
                 <TableHead className="text-right">Variáveis</TableHead>
                 <TableHead className="text-right">Saldo mês</TableHead>
                 <TableHead className="text-right">Saldo inicial</TableHead>
@@ -72,6 +73,9 @@ export function ScenarioProjectionView({
                   </TableCell>
                   <TableCell className="text-right">
                     {formatCurrency(row.cardCents)}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {formatCurrency(row.debitCents)}
                   </TableCell>
                   <TableCell className="text-right">
                     {formatCurrency(row.variableCents)}

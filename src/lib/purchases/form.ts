@@ -3,6 +3,7 @@ import { centsToMoneyInput } from "@/lib/utils";
 export interface PurchaseFormItem {
   key: string;
   name: string;
+  brand: string;
   categorySlug: string;
   quantity: string;
   unit: string;
@@ -24,6 +25,7 @@ export function purchaseFormValueFromPurchase(purchase: {
   store?: { name: string; store_type: string; city: string | null } | null;
   items?: Array<{
     name: string;
+    brand?: string | null;
     category_slug: string;
     quantity: number;
     unit: string;
@@ -39,6 +41,7 @@ export function purchaseFormValueFromPurchase(purchase: {
     items: (purchase.items ?? []).map((item) => ({
       key: crypto.randomUUID(),
       name: item.name,
+      brand: item.brand ?? "",
       categorySlug: item.category_slug,
       quantity: String(item.quantity).replace(".", ","),
       unit: item.unit,

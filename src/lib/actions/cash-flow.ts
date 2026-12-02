@@ -624,9 +624,16 @@ export async function loadCashFlowProjectionData(
   const transactions = await getTransactions();
 
   const historicalByCategory = new Map<string, Map<string, number>>();
+  const debitByMonth = new Map<string, { cents: number; categories: Set<string> }>();
   for (const tx of transactions) {
-    if (!tx.category_id) continue;
     const ref = tx.reference_month ?? tx.transaction_date.slice(0, 7);
+    if (tx.account?.account_type === "checking") {
+      const bucket = debitByMonth.get(ref) ?? { cents: 0, categories: new Set<string>() };
+      bucket.cents += tx.amount_cents;
+      if (tx.category_id) bucket.categories.add(tx.category_id);
+      debitByMonth.set(ref, bucket);
+    }
+    if (!tx.category_id) continue;
     const catMap = historicalByCategory.get(tx.category_id) ?? new Map();
     catMap.set(ref, (catMap.get(ref) ?? 0) + tx.amount_cents);
     historicalByCategory.set(tx.category_id, catMap);
@@ -647,12 +654,15 @@ export async function loadCashFlowProjectionData(
     const incomeCents = sumEntriesByType(entries, "income");
     const fixedCents = sumEntriesByType(entries, "fixed_expense");
     const cardCents = sumCardProjections(entries);
+    const debit = debitByMonth.get(ref);
 
     monthInputs.push({
       referenceMonth: ref,
       incomeCents,
       fixedCents,
       cardCents,
+      debitCents: debit?.cents ?? 0,
+      debitCategoryIds: [...(debit?.categories ?? [])],
       variableSlots: (variables ?? [])
         .filter((v) => v.is_tracked ?? true)
         .map((v) => ({

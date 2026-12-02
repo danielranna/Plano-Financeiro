@@ -6,7 +6,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { deletePurchaseDetail, savePurchaseDetail } from "@/lib/actions/purchases";
 import { ITEM_UNITS, suggestStoreName } from "@/lib/purchases/catalog";
-import { lineTotalCents, statementDifferenceCents } from "@/lib/purchases/prices";
+import { lineTotalCents, productDisplayName, statementDifferenceCents } from "@/lib/purchases/prices";
 import type { PurchaseFormItem, PurchaseFormValue } from "@/lib/purchases/form";
 import { formatCurrency, parseMoneyInputToCents } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -39,6 +39,7 @@ function emptyItem(categoryId: string): PurchaseFormItem {
   return {
     key: crypto.randomUUID(),
     name: "",
+    brand: "",
     categorySlug: categoryId,
     quantity: "1",
     unit: "un",
@@ -46,17 +47,34 @@ function emptyItem(categoryId: string): PurchaseFormItem {
   };
 }
 
+export interface KnownProduct {
+  id: string;
+  name: string;
+  brand: string | null;
+  defaultUnit: string;
+}
+
+export interface StoreBasket {
+  storeName: string;
+  purchasedAt: string;
+  items: Array<Omit<PurchaseFormItem, "key">>;
+}
+
 export function PurchaseForm({
   transaction,
   initial,
   stores,
   categories,
+  products,
+  baskets,
   existing,
 }: {
   transaction: PurchaseFormTransaction;
   initial: PurchaseFormValue | null;
   stores: Array<{ name: string; city: string | null }>;
   categories: Array<{ id: string; name: string }>;
+  products: KnownProduct[];
+  baskets: StoreBasket[];
   existing: boolean;
 }) {
   const router = useRouter();
@@ -100,6 +118,31 @@ export function PurchaseForm({
     setCity(match.city);
   }
 
+  const basket = baskets.find(
+    (entry) => entry.storeName.localeCompare(storeName.trim(), "pt-BR", { sensitivity: "accent" }) === 0
+  );
+
+  function applyProduct(key: string, productId: string) {
+    const product = products.find((entry) => entry.id === productId);
+    if (!product) return;
+    updateItem(key, {
+      name: product.name,
+      brand: product.brand ?? "",
+      unit: product.defaultUnit,
+    });
+  }
+
+  function copyBasket() {
+    if (!basket) return;
+    setItems(
+      basket.items.map((item) => ({
+        ...item,
+        key: crypto.randomUUID(),
+      }))
+    );
+    toast.success("Itens da última compra nesta loja. Confira os preços.");
+  }
+
   function changeCategory(next: string) {
     setItems((rows) =>
       rows.map((item) =>
@@ -117,6 +160,7 @@ export function PurchaseForm({
         const draft = items
           .map((item) => ({
             name: item.name,
+            brand: item.brand,
             categorySlug: item.categorySlug,
             quantity: parseDecimal(item.quantity) ?? 0,
             unit: item.unit,
@@ -244,9 +288,14 @@ export function PurchaseForm({
       </Card>
 
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-3">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
           <CardTitle>Itens</CardTitle>
           <div className="flex flex-wrap items-center gap-2 text-sm">
+            {basket ? (
+              <Button type="button" variant="outline" size="sm" onClick={copyBasket}>
+                Copiar última compra
+              </Button>
+            ) : null}
             <span>Soma {formatCurrency(totals.itemsCents)}</span>
             {totals.difference === 0 ? (
               <Badge variant="success">fecha com o extrato</Badge>
@@ -272,11 +321,32 @@ export function PurchaseForm({
                 </button>
               </div>
               <div className="grid gap-2 md:grid-cols-12">
+                {products.length > 0 ? (
+                  <select
+                    aria-label="Produto já cadastrado"
+                    className="flex h-10 rounded-md border border-input bg-background px-3 text-sm md:col-span-12"
+                    value=""
+                    onChange={(event) => applyProduct(item.key, event.target.value)}
+                  >
+                    <option value="">Produto já cadastrado</option>
+                    {products.map((product) => (
+                      <option key={product.id} value={product.id}>
+                        {productDisplayName(product.name, product.brand)} · {product.defaultUnit}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
                 <Input
-                  className="md:col-span-4"
+                  className="md:col-span-3"
                   placeholder="Produto"
                   value={item.name}
                   onChange={(event) => updateItem(item.key, { name: event.target.value })}
+                />
+                <Input
+                  className="md:col-span-2"
+                  placeholder="Marca, ou vazio"
+                  value={item.brand}
+                  onChange={(event) => updateItem(item.key, { brand: event.target.value })}
                 />
                 <select
                   aria-label="Categoria do produto"
@@ -319,7 +389,7 @@ export function PurchaseForm({
                   value={item.unitPrice}
                   onChange={(event) => updateItem(item.key, { unitPrice: event.target.value })}
                 />
-                <div className="flex h-10 items-center text-sm font-medium md:col-span-2 md:justify-end">
+                <div className="flex h-10 items-center text-sm font-medium md:col-span-1 md:justify-end">
                   {totals.rows[index] == null ? "—" : formatCurrency(totals.rows[index]!)}
                 </div>
               </div>

@@ -26,6 +26,8 @@ export function PlanejamentoPanel({
   categories,
   settings,
   cardCents,
+  debitCents,
+  debitCategoryIds,
   monthInputs,
   baseProjections,
   scenarios,
@@ -41,6 +43,8 @@ export function PlanejamentoPanel({
   categories: Category[];
   settings: CashFlowSettings;
   cardCents: number;
+  debitCents: number;
+  debitCategoryIds: string[];
   monthInputs: MonthInput[];
   baseProjections: MonthProjection[];
   scenarios: ScenarioProjectionResult[];
@@ -91,6 +95,8 @@ export function PlanejamentoPanel({
           variableExpenses={variableExpenses}
           categories={categories}
           cardCents={cardCents}
+          debitCents={debitCents}
+          debitCategoryIds={debitCategoryIds}
           cardGrid={cardGrid}
         />
       </div>

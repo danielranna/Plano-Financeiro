@@ -236,4 +236,40 @@ describe("computeSharedBaseProjections", () => {
     expect(base[0].variableCents).toBe(0);
     expect(base[0].closingBalanceCents).toBe(-797671);
   });
+
+  it("subtracts checking debit and does not repeat the variable plan of those categories", () => {
+    const projections = projectCashFlow({
+      openingBalanceCents: 0,
+      defaultEstimationMethod: "none",
+      historicalByCategory: new Map(),
+      months: [
+        {
+          referenceMonth: "2026-12",
+          incomeCents: 100000,
+          fixedCents: 20000,
+          cardCents: 10000,
+          debitCents: 30000,
+          debitCategoryIds: ["cat-market"],
+          variableSlots: [
+            {
+              categoryId: "cat-market",
+              amountCents: 80000,
+              isTracked: true,
+              estimationMethod: "none",
+            },
+            {
+              categoryId: "cat-fun",
+              amountCents: 5000,
+              isTracked: true,
+              estimationMethod: "none",
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(projections[0].debitCents).toBe(30000);
+    expect(projections[0].variableCents).toBe(5000);
+    expect(projections[0].monthBalanceCents).toBe(35000);
+  });
 });

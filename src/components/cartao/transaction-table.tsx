@@ -51,6 +51,8 @@ export function TransactionTable({
   people,
   detailedTransactionIds,
   closedTransactionIds,
+  initialMonth,
+  initialDetailFilter = "all",
 }: {
   transactions: Transaction[];
   categories: Category[];
@@ -59,6 +61,8 @@ export function TransactionTable({
   people: Person[];
   detailedTransactionIds: string[];
   closedTransactionIds: string[];
+  initialMonth?: string;
+  initialDetailFilter?: "all" | "open" | "closed";
 }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [splitDialogOpen, setSplitDialogOpen] = useState(false);
@@ -66,9 +70,10 @@ export function TransactionTable({
   const [remember, setRemember] = useState(true);
   const [accountFilter, setAccountFilter] = useState("all");
   const [cardFilter, setCardFilter] = useState("all");
-  const [monthFilter, setMonthFilter] = useState(() =>
-    getLatestReferenceMonth(transactions)
+  const [monthFilter, setMonthFilter] = useState(
+    () => initialMonth || getLatestReferenceMonth(transactions)
   );
+  const [detailFilter, setDetailFilter] = useState(initialDetailFilter);
   const [personFilter, setPersonFilter] = useState("all");
   const [uncategorizedOnly, setUncategorizedOnly] = useState(false);
   const [originFilter, setOriginFilter] = useState("all");
@@ -104,6 +109,8 @@ export function TransactionTable({
         return false;
       }
       if (uncategorizedOnly && tx.category_id) return false;
+      if (detailFilter === "open" && closed.has(tx.id)) return false;
+      if (detailFilter === "closed" && !closed.has(tx.id)) return false;
       return true;
     });
   }, [
@@ -114,6 +121,8 @@ export function TransactionTable({
     monthFilter,
     personFilter,
     uncategorizedOnly,
+    detailFilter,
+    closed,
   ]);
 
   const spendingByCategory = useMemo(
@@ -156,7 +165,7 @@ export function TransactionTable({
         <CardHeader>
           <CardTitle>Filtros</CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-4 md:grid-cols-3 lg:grid-cols-7">
+        <CardContent className="grid gap-4 md:grid-cols-3 lg:grid-cols-4">
           <div className="space-y-2">
             <Label>Conta</Label>
             <Select value={accountFilter} onValueChange={setAccountFilter}>
@@ -233,6 +242,19 @@ export function TransactionTable({
                     {person.name}
                   </SelectItem>
                 ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <Label>Detalhe</Label>
+            <Select value={detailFilter} onValueChange={(value) => setDetailFilter(value as "all" | "open" | "closed")}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos</SelectItem>
+                <SelectItem value="open">Falta detalhar</SelectItem>
+                <SelectItem value="closed">Já detalhado</SelectItem>
               </SelectContent>
             </Select>
           </div>

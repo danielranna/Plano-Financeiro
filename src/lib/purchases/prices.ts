@@ -3,6 +3,7 @@ import { productCategoryBySlug, type ProductCategory } from "@/lib/purchases/cat
 export interface PriceItem {
   id: string;
   name: string;
+  brand?: string | null;
   compareKey: string;
   categorySlug: string;
   quantity: number;
@@ -28,11 +29,13 @@ export interface PricePoint {
   unitPriceCents: number;
   quantity: number;
   name: string;
+  brand: string | null;
 }
 
 export interface PriceGroup {
   key: string;
   name: string;
+  brand: string | null;
   category: ProductCategory;
   unit: string;
   points: PricePoint[];
@@ -49,6 +52,19 @@ export function compareKey(name: string): string {
     .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/** Mesmo nome e mesma marca viram o mesmo produto. Sem marca, como pão francês, agrupa só pelo nome. */
+export function productCompareKey(name: string, brand?: string | null): string {
+  const nameKey = compareKey(name);
+  const brandKey = compareKey(brand ?? "");
+  return brandKey ? `${nameKey}|${brandKey}` : nameKey;
+}
+
+export function productDisplayName(name: string, brand?: string | null): string {
+  const cleanBrand = brand?.trim();
+  const cleanName = name.trim();
+  return cleanBrand ? `${cleanName} · ${cleanBrand}` : cleanName;
 }
 
 export function lineTotalCents(quantity: number, unitPriceCents: number): number {
@@ -75,10 +91,13 @@ export function priceGroups(purchases: PricePurchase[]): PriceGroup[] {
 
   for (const purchase of purchases) {
     for (const item of purchase.items) {
-      const key = `${item.compareKey || compareKey(item.name)}|${item.unit}`;
+      const identity = item.compareKey || productCompareKey(item.name, item.brand);
+      const key = `${identity}|${item.unit}`;
+      const brand = item.brand?.trim() || null;
       const current = groups.get(key) ?? {
         key,
-        name: item.name,
+        name: item.name.trim(),
+        brand,
         category: productCategoryBySlug(item.categorySlug),
         unit: item.unit,
         points: [],
@@ -93,7 +112,8 @@ export function priceGroups(purchases: PricePurchase[]): PriceGroup[] {
         date: purchase.purchasedAt,
         unitPriceCents: item.unitPriceCents,
         quantity: item.quantity,
-        name: item.name,
+        name: item.name.trim(),
+        brand,
       });
       current.cheapestCents = Math.min(current.cheapestCents, item.unitPriceCents);
       current.highestCents = Math.max(current.highestCents, item.unitPriceCents);
@@ -104,7 +124,10 @@ export function priceGroups(purchases: PricePurchase[]): PriceGroup[] {
   for (const group of groups.values()) {
     group.points.sort((a, b) => b.date.localeCompare(a.date) || a.unitPriceCents - b.unitPriceCents);
     const latest = group.points[0];
-    if (latest) group.name = latest.name;
+    if (latest) {
+      group.name = latest.name;
+      group.brand = latest.brand;
+    }
   }
 
   return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));

@@ -52,7 +52,7 @@ export default async function PlanejamentoPage({
       <div>
         <h1 className="text-2xl font-bold">Planejamento</h1>
         <p className="text-muted-foreground">
-          Fluxo de caixa com receitas recorrentes, parcelas de cartão e cenários de despesas
+          Fluxo de caixa com receitas, débito já realizado, parcelas de cartão e cenários de despesas
           variáveis.
         </p>
       </div>
@@ -65,6 +65,8 @@ export default async function PlanejamentoPage({
         categories={categories}
         settings={settings}
         cardCents={cardCents}
+        debitCents={monthInput?.debitCents ?? 0}
+        debitCategoryIds={monthInput?.debitCategoryIds ?? []}
         monthInputs={projectionData.monthInputs}
         baseProjections={baseProjections}
         scenarios={scenarioResults}

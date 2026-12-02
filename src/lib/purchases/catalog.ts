@@ -51,6 +51,12 @@ export function storeTypeName(slug: string | null | undefined): string {
   return STORE_TYPES.find((type) => type.slug === slug)?.name ?? slug ?? "Outro";
 }
 
+const STORE_DETAIL_CATEGORY = /supermercado|padaria|mercado|hortifruti|a[cç]ougue|alimenta/i;
+
+export function isStoreDetailCategory(name: string | null | undefined): boolean {
+  return STORE_DETAIL_CATEGORY.test(name ?? "");
+}
+
 export function suggestStoreName(description: string): string {
   return stripInstallmentFromDescription(description).replace(/\s{2,}/g, " ").trim();
 }

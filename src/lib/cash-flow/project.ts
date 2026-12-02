@@ -12,6 +12,8 @@ export interface MonthInput {
   incomeCents: number;
   fixedCents: number;
   cardCents: number;
+  debitCents?: number;
+  debitCategoryIds?: string[];
   variableSlots: VariableSlot[];
 }
 
@@ -20,6 +22,7 @@ export interface MonthProjection {
   incomeCents: number;
   fixedCents: number;
   cardCents: number;
+  debitCents: number;
   variableCents: number;
   variableHasUndefined: boolean;
   variableEstimated: boolean;
@@ -68,7 +71,6 @@ export function projectCashFlow(params: {
   const {
     months,
     openingBalanceCents,
-    previousMonthClosingCents,
     resolveScenarioVariable,
     historicalByCategory,
     defaultEstimationMethod,
@@ -79,7 +81,7 @@ export function projectCashFlow(params: {
     incomeCents: m.incomeCents,
     fixedCents: m.fixedCents,
     cardCents: m.cardCents,
-    freeCents: m.incomeCents - m.fixedCents - m.cardCents,
+    freeCents: m.incomeCents - m.fixedCents - m.cardCents - (m.debitCents ?? 0),
   }));
 
   const trackedCount = months.reduce((max, m) => {
@@ -96,8 +98,11 @@ export function projectCashFlow(params: {
     let variableCents = 0;
     let variableHasUndefined = false;
     let variableEstimated = false;
+    const debitCents = month.debitCents ?? 0;
+    const spentOnDebit = new Set(month.debitCategoryIds ?? []);
 
     for (const slot of month.variableSlots) {
+      if (spentOnDebit.has(slot.categoryId)) continue;
       const method =
         slot.estimationMethod === "none"
           ? defaultEstimationMethod
@@ -122,7 +127,7 @@ export function projectCashFlow(params: {
       variableCents += resolved.amountCents;
     }
 
-    if (variableCents === 0 && resolveScenarioVariable) {
+    if (variableCents === 0 && debitCents === 0 && resolveScenarioVariable) {
       const scenarioAmount = resolveScenarioVariable(month.referenceMonth);
       if (scenarioAmount > 0) {
         variableCents = scenarioAmount;
@@ -131,7 +136,7 @@ export function projectCashFlow(params: {
     }
 
     const monthBalance =
-      month.incomeCents - month.fixedCents - month.cardCents - variableCents;
+      month.incomeCents - month.fixedCents - month.cardCents - debitCents - variableCents;
     const closing = opening + monthBalance;
 
     results.push({
@@ -139,6 +144,7 @@ export function projectCashFlow(params: {
       incomeCents: month.incomeCents,
       fixedCents: month.fixedCents,
       cardCents: month.cardCents,
+      debitCents,
       variableCents,
       variableHasUndefined,
       variableEstimated,

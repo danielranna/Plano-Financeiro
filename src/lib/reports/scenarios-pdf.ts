@@ -44,13 +44,13 @@ function cashFlowTableStyles(
       const row = projections[data.row.index];
       if (!row) return;
 
-      if (data.column.index === 5 && row.monthBalanceCents < 0) {
+      if (data.column.index === 6 && row.monthBalanceCents < 0) {
         data.cell.styles.textColor = RED;
       }
-      if (data.column.index === 6 && row.openingBalanceCents < 0) {
+      if (data.column.index === 7 && row.openingBalanceCents < 0) {
         data.cell.styles.textColor = RED;
       }
-      if (data.column.index === 7 && row.closingBalanceCents < 0) {
+      if (data.column.index === 8 && row.closingBalanceCents < 0) {
         data.cell.styles.textColor = RED;
       }
     },
@@ -98,12 +98,13 @@ export function generateScenariosReportPdf(params: {
 
   autoTable(doc, {
     startY: y,
-    head: [["Mês", "Receitas", "Fixos", "Cartão"]],
+    head: [["Mês", "Receitas", "Fixos", "Cartão", "Débito"]],
     body: monthInputs.map((row) => [
       formatReferenceMonthLabel(row.referenceMonth),
       formatCurrency(row.incomeCents),
       formatCurrency(row.fixedCents),
       formatCurrency(row.cardCents),
+      formatCurrency(row.debitCents ?? 0),
     ]),
     theme: "grid",
     headStyles: { fillColor: [100, 116, 139] },
@@ -242,12 +243,13 @@ export function generateScenariosReportPdf(params: {
 
     autoTable(doc, {
       startY: y,
-      head: [["Mês", "Receitas", "Fixos", "Cartão", "Variáveis", "Saldo mês", "Saldo inicial", "Saldo final"]],
+      head: [["Mês", "Receitas", "Fixos", "Cartão", "Débito", "Variáveis", "Saldo mês", "Saldo inicial", "Saldo final"]],
       body: projections.map((row) => [
         formatReferenceMonthLabel(row.referenceMonth),
         formatCurrency(row.incomeCents),
         formatCurrency(row.fixedCents),
         formatCurrency(row.cardCents),
+        formatCurrency(row.debitCents ?? 0),
         formatCurrency(row.variableCents),
         formatCurrency(row.monthBalanceCents),
         formatCurrency(row.openingBalanceCents),
