@@ -90,8 +90,9 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
   const [newInstallmentTotal, setNewInstallmentTotal] = useState("");
 
   const selectedAccount = accounts.find((a) => a.id === accountId);
+  const isChecking = selectedAccount?.account_type === "checking";
   const accountCards = selectedAccount?.cards ?? [];
-  const acceptedType = selectedAccount?.bank === "nubank" ? ".csv" : ".pdf";
+  const acceptedType = !isChecking && selectedAccount?.bank === "nubank" ? ".csv" : ".pdf";
   const hasPreview = transactions.length > 0;
 
   const importableTransactions = useMemo(
@@ -116,6 +117,7 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
     const formData = new FormData();
     formData.append("file", file);
     formData.append("bank", selectedAccount.bank);
+    formData.append("kind", isChecking ? "checking" : "credit");
 
     const response = await fetch("/api/imports/parse", {
       method: "POST",
@@ -191,12 +193,12 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
       return;
     }
 
-    if (accountCards.length === 0) {
+    if (!isChecking && accountCards.length === 0) {
       toast.error("Cadastre ao menos um cartão para esta conta em Configurações");
       return;
     }
 
-    if (missingCardCount > 0) {
+    if (!isChecking && missingCardCount > 0) {
       toast.error("Selecione o cartão para todos os lançamentos antes de importar");
       return;
     }
@@ -208,7 +210,19 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
           referenceMonth,
           fileName: file.name,
           fileType: selectedAccount.bank === "nubank" ? "csv" : "pdf",
-          transactions: transactions.map(({ _id, ...tx }) => tx),
+          transactions: transactions.map((item) => ({
+            date: item.date,
+            description: item.description,
+            merchantKey: item.merchantKey,
+            amountCents: item.amountCents,
+            installmentCurrent: item.installmentCurrent,
+            installmentTotal: item.installmentTotal,
+            isPayment: item.isPayment,
+            isIof: item.isIof,
+            cardLastDigits: item.cardLastDigits,
+            cardId: item.cardId,
+            referenceMonth: item.referenceMonth,
+          })),
           installmentProjections,
         });
         if ("error" in result) {
@@ -216,7 +230,11 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
           return;
         }
         if (result.importedCount === 0) {
-          toast.message("Nenhum lançamento novo. Essa fatura já foi importada.");
+          toast.message("Nenhum lançamento novo. O que veio no arquivo já estava importado.");
+        } else if (result.skippedCount > 0) {
+          toast.success(
+            `${result.importedCount} novos. ${result.skippedCount} já existiam.`
+          );
         } else {
           toast.success(`${result.importedCount} transações importadas`);
         }
@@ -236,7 +254,7 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
     return (
       <Card>
         <CardContent className="py-8 text-center text-muted-foreground">
-          Cadastre uma conta em Configurações antes de importar faturas.
+          Cadastre uma conta em Configurações antes de importar.
         </CardContent>
       </Card>
     );
@@ -246,30 +264,43 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Importar fatura</CardTitle>
+          <CardTitle>Importar</CardTitle>
           <CardDescription>
-            Nubank: CSV · Itaú: PDF. Selecione a conta e o mês de referência.
+            {isChecking
+              ? "Extrato da conta corrente em PDF. Só entram os lançamentos que ainda não estão no plano."
+              : "Fatura do cartão. Nubank em CSV, Itaú em PDF. Cada lançamento fica no cartão."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 md:grid-cols-3">
             <div className="space-y-2">
               <Label>Conta</Label>
-              <Select value={accountId} onValueChange={setAccountId}>
+              <Select
+                value={accountId}
+                onValueChange={(value) => {
+                  setAccountId(value);
+                  setFile(null);
+                  setTransactions([]);
+                  setInstallmentProjections([]);
+                  setWarnings([]);
+                  setDetectedCards([]);
+                  setExpectedTotal("");
+                }}
+              >
                 <SelectTrigger>
                   <SelectValue placeholder="Selecione a conta" />
                 </SelectTrigger>
                 <SelectContent>
                   {accounts.map((account) => (
                     <SelectItem key={account.id} value={account.id}>
-                      {account.name} ({account.bank})
+                      {account.name} · {account.account_type === "checking" ? "débito" : "crédito"}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Mês de referência</Label>
+              <Label>{isChecking ? "Mês (cada data vale por si)" : "Mês de referência"}</Label>
               <Input
                 type="month"
                 value={referenceMonth}
@@ -279,6 +310,7 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
             <div className="space-y-2">
               <Label>Arquivo ({acceptedType})</Label>
               <Input
+                key={accountId}
                 type="file"
                 accept={acceptedType}
                 onChange={(e) => {
@@ -293,13 +325,17 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
             </div>
           </div>
 
-          {accountCards.length === 0 ? (
+          {isChecking ? (
+            <p className="text-sm text-muted-foreground">
+              Débito da conta. Suba o PDF todo dia: o que já entrou fica de fora.
+            </p>
+          ) : accountCards.length === 0 ? (
             <p className="text-sm text-amber-700">
               Esta conta não tem cartões cadastrados. Adicione em Configurações antes de importar.
             </p>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Cartões: {accountCards.map((c) => c.name).join(", ")}
+              Crédito no cartão: {accountCards.map((c) => c.name).join(", ")}
             </p>
           )}
 
@@ -350,7 +386,7 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
           <CardContent className="space-y-4">
             <div className="flex flex-wrap items-end gap-4 rounded-lg border bg-muted/30 p-4">
               <div className="space-y-2">
-                <Label>Total da fatura (para conferir)</Label>
+                <Label>{isChecking ? "Total do extrato (para conferir)" : "Total da fatura (para conferir)"}</Label>
                 <Input
                   placeholder="Ex: 1929,23"
                   value={expectedTotal}
@@ -410,8 +446,8 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
                   <TableRow>
                     <TableHead>Data</TableHead>
                     <TableHead>Descrição</TableHead>
-                    <TableHead>Cartão</TableHead>
-                    <TableHead>Parcela</TableHead>
+                    {isChecking ? null : <TableHead>Cartão</TableHead>}
+                    {isChecking ? null : <TableHead>Parcela</TableHead>}
                     <TableHead className="text-right">Valor</TableHead>
                     <TableHead className="w-12" />
                   </TableRow>
@@ -426,35 +462,39 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
                           {tx.isIof ? <Badge variant="warning">IOF</Badge> : null}
                         </div>
                       </TableCell>
-                      <TableCell>
-                        <Select
-                          value={tx.cardId ?? ""}
-                          onValueChange={(value) =>
-                            setTransactions((prev) =>
-                              prev.map((item) =>
-                                item._id === tx._id ? { ...item, cardId: value } : item
+                      {isChecking ? null : (
+                        <TableCell>
+                          <Select
+                            value={tx.cardId ?? ""}
+                            onValueChange={(value) =>
+                              setTransactions((prev) =>
+                                prev.map((item) =>
+                                  item._id === tx._id ? { ...item, cardId: value } : item
+                                )
                               )
-                            )
-                          }
-                        >
-                          <SelectTrigger className="w-[140px]">
-                            <SelectValue placeholder="Cartão" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {accountCards.map((card) => (
-                              <SelectItem key={card.id} value={card.id}>
-                                {card.name}
-                                {card.last_digits ? ` ·${card.last_digits}` : ""}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-                      <TableCell>
-                        {tx.installmentCurrent && tx.installmentTotal
-                          ? `${tx.installmentCurrent}/${tx.installmentTotal}`
-                          : "-"}
-                      </TableCell>
+                            }
+                          >
+                            <SelectTrigger className="w-[140px]">
+                              <SelectValue placeholder="Cartão" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {accountCards.map((card) => (
+                                <SelectItem key={card.id} value={card.id}>
+                                  {card.name}
+                                  {card.last_digits ? ` ·${card.last_digits}` : ""}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </TableCell>
+                      )}
+                      {isChecking ? null : (
+                        <TableCell>
+                          {tx.installmentCurrent && tx.installmentTotal
+                            ? `${tx.installmentCurrent}/${tx.installmentTotal}`
+                            : "-"}
+                        </TableCell>
+                      )}
                       <TableCell className="text-right whitespace-nowrap">
                         {formatCurrency(tx.amountCents)}
                       </TableCell>

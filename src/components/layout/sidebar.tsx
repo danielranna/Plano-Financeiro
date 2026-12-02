@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
-  CreditCard,
   LayoutDashboard,
+  Upload,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -22,7 +22,7 @@ const STORAGE_KEY = "sidebar-collapsed";
 
 const links = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/cartao/importar", label: "Importar fatura", icon: CreditCard },
+  { href: "/cartao/importar", label: "Importar", icon: Upload },
   { href: "/cartao/transacoes", label: "Transações", icon: Wallet },
   { href: "/compras", label: "Compras", icon: ShoppingCart },
   { href: "/precos", label: "Preços", icon: Scale },

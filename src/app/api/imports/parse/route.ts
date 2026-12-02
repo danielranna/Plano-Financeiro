@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { parseNubankCsv } from "@/lib/parsers/nubank-csv";
 import { parseItauPdf } from "@/lib/parsers/itau-pdf";
+import { parseItauCheckingPdf } from "@/lib/parsers/itau-checking";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -16,6 +17,7 @@ export async function POST(request: Request) {
   const formData = await request.formData();
   const file = formData.get("file") as File | null;
   const bank = String(formData.get("bank"));
+  const kind = String(formData.get("kind") ?? "");
 
   if (!file) {
     return NextResponse.json({ error: "Arquivo não enviado" }, { status: 400 });
@@ -25,6 +27,12 @@ export async function POST(request: Request) {
     if (bank === "nubank") {
       const content = await file.text();
       const result = parseNubankCsv(content);
+      return NextResponse.json(result);
+    }
+
+    if (kind === "checking") {
+      const buffer = Buffer.from(await file.arrayBuffer());
+      const result = await parseItauCheckingPdf(buffer);
       return NextResponse.json(result);
     }
 

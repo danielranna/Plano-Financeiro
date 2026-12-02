@@ -5,12 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { deletePurchaseDetail, savePurchaseDetail } from "@/lib/actions/purchases";
-import {
-  ITEM_UNITS,
-  PRODUCT_CATEGORIES,
-  STORE_TYPES,
-  suggestStoreName,
-} from "@/lib/purchases/catalog";
+import { ITEM_UNITS, suggestStoreName } from "@/lib/purchases/catalog";
 import { lineTotalCents, statementDifferenceCents } from "@/lib/purchases/prices";
 import type { PurchaseFormItem, PurchaseFormValue } from "@/lib/purchases/form";
 import { formatCurrency, parseMoneyInputToCents } from "@/lib/utils";
@@ -27,6 +22,7 @@ export interface PurchaseFormTransaction {
   amountCents: number;
   accountName: string | null;
   cardName: string | null;
+  categoryId: string | null;
 }
 
 function parseDecimal(value: string): number | null {
@@ -39,11 +35,11 @@ function parseDecimal(value: string): number | null {
   return Number.isFinite(amount) ? amount : null;
 }
 
-function emptyItem(): PurchaseFormItem {
+function emptyItem(categoryId: string): PurchaseFormItem {
   return {
     key: crypto.randomUUID(),
     name: "",
-    categorySlug: "mantimentos",
+    categorySlug: categoryId,
     quantity: "1",
     unit: "un",
     unitPrice: "",
@@ -54,11 +50,13 @@ export function PurchaseForm({
   transaction,
   initial,
   stores,
+  categories,
   existing,
 }: {
   transaction: PurchaseFormTransaction;
   initial: PurchaseFormValue | null;
-  stores: Array<{ name: string; storeType: string; city: string | null }>;
+  stores: Array<{ name: string; city: string | null }>;
+  categories: Array<{ id: string; name: string }>;
   existing: boolean;
 }) {
   const router = useRouter();
@@ -66,12 +64,12 @@ export function PurchaseForm({
   const [storeName, setStoreName] = useState(
     initial?.storeName || suggestStoreName(transaction.description)
   );
-  const [storeType, setStoreType] = useState(initial?.storeType || "supermercado");
+  const [categoryId, setCategoryId] = useState(transaction.categoryId ?? "");
   const [city, setCity] = useState(initial?.city || "");
   const [purchasedAt, setPurchasedAt] = useState(initial?.purchasedAt || transaction.transactionDate.slice(0, 10));
   const [notes, setNotes] = useState(initial?.notes || "");
   const [items, setItems] = useState<PurchaseFormItem[]>(
-    initial?.items.length ? initial.items : [emptyItem()]
+    initial?.items.length ? initial.items : [emptyItem(transaction.categoryId ?? "")]
   );
 
   const totals = useMemo(() => {
@@ -98,9 +96,19 @@ export function PurchaseForm({
 
   function applyKnownStore() {
     const match = stores.find((store) => store.name.localeCompare(storeName.trim(), "pt-BR", { sensitivity: "accent" }) === 0);
-    if (!match) return;
-    setStoreType(match.storeType);
-    if (match.city && !city.trim()) setCity(match.city);
+    if (!match?.city || city.trim()) return;
+    setCity(match.city);
+  }
+
+  function changeCategory(next: string) {
+    setItems((rows) =>
+      rows.map((item) =>
+        item.categorySlug === categoryId || item.categorySlug === ""
+          ? { ...item, categorySlug: next }
+          : item
+      )
+    );
+    setCategoryId(next);
   }
 
   function handleSave() {
@@ -119,7 +127,7 @@ export function PurchaseForm({
         await savePurchaseDetail({
           transactionId: transaction.id,
           storeName,
-          storeType,
+          categoryId: categoryId || undefined,
           city,
           purchasedAt,
           notes,
@@ -195,16 +203,17 @@ export function PurchaseForm({
             </datalist>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="store-type">Tipo</Label>
+            <Label htmlFor="purchase-category">Tipo</Label>
             <select
-              id="store-type"
+              id="purchase-category"
               className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-              value={storeType}
-              onChange={(event) => setStoreType(event.target.value)}
+              value={categoryId}
+              onChange={(event) => changeCategory(event.target.value)}
             >
-              {STORE_TYPES.map((type) => (
-                <option key={type.slug} value={type.slug}>
-                  {type.name}
+              <option value="">Sem categoria</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
                 </option>
               ))}
             </select>
@@ -275,8 +284,11 @@ export function PurchaseForm({
                   value={item.categorySlug}
                   onChange={(event) => updateItem(item.key, { categorySlug: event.target.value })}
                 >
-                  {PRODUCT_CATEGORIES.map((category) => (
-                    <option key={category.slug} value={category.slug}>
+                  {categories.some((category) => category.id === item.categorySlug) ? null : (
+                    <option value={item.categorySlug}>{item.categorySlug || "Sem categoria"}</option>
+                  )}
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.id}>
                       {category.name}
                     </option>
                   ))}
@@ -313,7 +325,7 @@ export function PurchaseForm({
               </div>
             </div>
           ))}
-          <Button type="button" variant="outline" onClick={() => setItems((current) => [...current, emptyItem()])}>
+          <Button type="button" variant="outline" onClick={() => setItems((current) => [...current, emptyItem(categoryId)])}>
             <Plus />
             Adicionar item
           </Button>

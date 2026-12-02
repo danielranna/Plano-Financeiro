@@ -34,6 +34,7 @@ export async function createAccount(formData: FormData) {
   const { scope, householdId } = getActiveScope(profile);
   const name = String(formData.get("name"));
   const bank = String(formData.get("bank")) as BankProvider;
+  const accountType = formData.get("accountType") === "checking" ? "checking" : "credit_card";
 
   const { data: account, error } = await supabase
     .from("accounts")
@@ -43,17 +44,19 @@ export async function createAccount(formData: FormData) {
       scope,
       name,
       bank,
-      account_type: "credit_card",
+      account_type: accountType,
     })
     .select()
     .single();
 
   if (error || !account) throw new Error(error?.message ?? "Erro ao criar conta");
 
-  await supabase.from("cards").insert({
-    account_id: account.id,
-    name: "Cartão principal",
-  });
+  if (accountType === "credit_card") {
+    await supabase.from("cards").insert({
+      account_id: account.id,
+      name: "Cartão principal",
+    });
+  }
   revalidatePath("/configuracoes");
   revalidatePath("/cartao/importar");
 }

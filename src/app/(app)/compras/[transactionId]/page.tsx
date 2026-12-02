@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PurchaseForm } from "@/components/compras/purchase-form";
+import { getCategories } from "@/lib/actions/categories";
 import { getPurchaseByTransaction, getTransactionForPurchase, listStores } from "@/lib/actions/purchases";
 import { purchaseFormValueFromPurchase } from "@/lib/purchases/form";
 import { Button } from "@/components/ui/button";
@@ -11,10 +12,11 @@ export default async function PurchaseDetailPage({
   params: Promise<{ transactionId: string }>;
 }) {
   const { transactionId } = await params;
-  const [transaction, purchase, stores] = await Promise.all([
+  const [transaction, purchase, stores, categories] = await Promise.all([
     getTransactionForPurchase(transactionId),
     getPurchaseByTransaction(transactionId),
     listStores(),
+    getCategories(),
   ]);
 
   if (!transaction) notFound();
@@ -25,7 +27,7 @@ export default async function PurchaseDetailPage({
         <div>
           <h1 className="text-2xl font-bold">Detalhe da compra</h1>
           <p className="text-muted-foreground">
-            Informe a loja e cada item. A soma precisa fechar com o valor do extrato.
+            O tipo é a categoria do lançamento. Informe a loja e cada item. A soma precisa fechar com o valor do extrato.
           </p>
         </div>
         <Button variant="outline" asChild>
@@ -36,9 +38,9 @@ export default async function PurchaseDetailPage({
         transaction={transaction}
         existing={Boolean(purchase)}
         initial={purchase ? purchaseFormValueFromPurchase(purchase) : null}
+        categories={categories.map((category) => ({ id: category.id, name: category.name }))}
         stores={stores.map((store) => ({
           name: store.name,
-          storeType: store.store_type,
           city: store.city,
         }))}
       />

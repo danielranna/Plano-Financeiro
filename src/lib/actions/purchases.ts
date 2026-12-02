@@ -4,12 +4,13 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveScope } from "@/lib/scope";
 import { getProfile } from "@/lib/actions/profile";
-import { ITEM_UNITS, PRODUCT_CATEGORIES, STORE_TYPES } from "@/lib/purchases/catalog";
+import { classifyTransactions } from "@/lib/actions/transactions";
+import { ITEM_UNITS } from "@/lib/purchases/catalog";
 import { compareKey, lineTotalCents } from "@/lib/purchases/prices";
 import type { Purchase, PurchaseDraftItem, Store } from "@/types/database";
 
 const PURCHASE_SELECT =
-  "*, store:stores(*), items:purchase_items(*), transaction:transactions(id, description, amount_cents, transaction_date)";
+  "*, store:stores(*), items:purchase_items(*), transaction:transactions(id, description, amount_cents, transaction_date, category:categories(name))";
 
 function missingPurchaseTable(error: { code?: string; message: string }) {
   return (
@@ -139,7 +140,7 @@ export async function getTransactionForPurchase(transactionId: string) {
   const { scope, householdId } = getActiveScope(profile);
   let query = supabase
     .from("transactions")
-    .select("id, description, transaction_date, amount_cents, account:accounts(name), card:cards(name)")
+    .select("id, description, transaction_date, amount_cents, category_id, account:accounts(name), card:cards(name), category:categories(name)")
     .eq("id", transactionId);
   if (scope === "household" && householdId) {
     query = query.eq("scope", "household").eq("household_id", householdId);
@@ -152,8 +153,10 @@ export async function getTransactionForPurchase(transactionId: string) {
 
   const account = data.account as { name?: string } | { name?: string }[] | null;
   const card = data.card as { name?: string } | { name?: string }[] | null;
+  const category = data.category as { name?: string } | { name?: string }[] | null;
   const accountName = Array.isArray(account) ? account[0]?.name : account?.name;
   const cardName = Array.isArray(card) ? card[0]?.name : card?.name;
+  const categoryName = Array.isArray(category) ? category[0]?.name : category?.name;
 
   return {
     id: data.id as string,
@@ -162,17 +165,18 @@ export async function getTransactionForPurchase(transactionId: string) {
     amountCents: data.amount_cents as number,
     accountName: accountName ?? null,
     cardName: cardName ?? null,
+    categoryId: (data.category_id as string | null) ?? null,
+    categoryName: categoryName ?? null,
   };
 }
 
 function cleanItems(items: PurchaseDraftItem[]) {
-  const allowedCategories = new Set(PRODUCT_CATEGORIES.map((category) => category.slug));
   const allowedUnits = new Set<string>(ITEM_UNITS);
 
   return items
     .map((item) => ({
       name: item.name.trim(),
-      categorySlug: allowedCategories.has(item.categorySlug) ? item.categorySlug : "outros",
+      categorySlug: item.categorySlug.trim() || "outros",
       quantity: item.quantity,
       unit: allowedUnits.has(item.unit) ? item.unit : "un",
       unitPriceCents: Math.round(item.unitPriceCents),
@@ -182,7 +186,6 @@ function cleanItems(items: PurchaseDraftItem[]) {
 
 async function findOrCreateStore(params: {
   name: string;
-  storeType: string;
   city: string | null;
 }) {
   const supabase = await createClient();
@@ -190,10 +193,6 @@ async function findOrCreateStore(params: {
   const { scope, householdId } = getActiveScope(profile);
   const name = params.name.trim().replace(/\s{2,}/g, " ");
   if (!name) throw new Error("Informe a loja");
-
-  const storeType = STORE_TYPES.some((type) => type.slug === params.storeType)
-    ? params.storeType
-    : "outro";
 
   let existingQuery = supabase.from("stores").select("*").ilike("name", name);
   if (scope === "household" && householdId) {
@@ -210,11 +209,10 @@ async function findOrCreateStore(params: {
   }
 
   if (existing) {
-    const { error } = await supabase
-      .from("stores")
-      .update({ store_type: storeType, city: params.city })
-      .eq("id", existing.id);
-    if (error) throw new Error(error.message);
+    if (params.city) {
+      const { error } = await supabase.from("stores").update({ city: params.city }).eq("id", existing.id);
+      if (error) throw new Error(error.message);
+    }
     return existing.id as string;
   }
 
@@ -225,7 +223,7 @@ async function findOrCreateStore(params: {
       household_id: scope === "household" ? householdId : null,
       scope,
       name,
-      store_type: storeType,
+      store_type: "outro",
       city: params.city,
     })
     .select("id")
@@ -250,7 +248,7 @@ async function findOrCreateStore(params: {
 export async function savePurchaseDetail(input: {
   transactionId: string;
   storeName: string;
-  storeType: string;
+  categoryId?: string;
   city?: string;
   purchasedAt: string;
   notes?: string;
@@ -278,7 +276,6 @@ export async function savePurchaseDetail(input: {
   const city = input.city?.trim() || null;
   const storeId = await findOrCreateStore({
     name: input.storeName,
-    storeType: input.storeType,
     city,
   });
 
@@ -343,6 +340,14 @@ export async function savePurchaseDetail(input: {
     }))
   );
   if (itemsError) throw new Error(itemsError.message);
+
+  if (input.categoryId) {
+    await classifyTransactions({
+      transactionIds: [input.transactionId],
+      categoryId: input.categoryId,
+      remember: true,
+    });
+  }
 
   revalidatePurchasePaths();
 }

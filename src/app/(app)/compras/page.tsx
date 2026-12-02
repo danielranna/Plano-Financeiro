@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { listPurchases } from "@/lib/actions/purchases";
-import { storeTypeName } from "@/lib/purchases/catalog";
 import { formatIsoDate, itemsTotalCents, statementDifferenceCents } from "@/lib/purchases/prices";
 import { formatCurrency } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -61,7 +60,9 @@ export default async function ComprasPage() {
                     <TableCell>
                       <div className="font-medium">{purchase.store?.name ?? "—"}</div>
                       <div className="text-xs text-muted-foreground">
-                        {storeTypeName(purchase.store?.store_type)}
+                        {(Array.isArray(purchase.transaction?.category)
+                          ? purchase.transaction?.category[0]?.name
+                          : purchase.transaction?.category?.name) ?? "Sem categoria"}
                         {purchase.store?.city ? ` · ${purchase.store.city}` : ""}
                       </div>
                     </TableCell>

@@ -43,6 +43,7 @@ export function SettingsPanels({
   const [selectedHousehold, setSelectedHousehold] = useState(households[0]?.id ?? "");
   const [accountName, setAccountName] = useState("");
   const [accountBank, setAccountBank] = useState<"nubank" | "itau">("nubank");
+  const [accountType, setAccountType] = useState<"credit_card" | "checking">("credit_card");
   const [categoryName, setCategoryName] = useState("");
   const [categoryColor, setCategoryColor] = useState("#64748b");
   const [cardAccountId, setCardAccountId] = useState(accounts[0]?.id ?? "");
@@ -55,14 +56,15 @@ export function SettingsPanels({
     <div className="grid gap-6 lg:grid-cols-2">
       <Card>
         <CardHeader>
-          <CardTitle>Contas de cartão</CardTitle>
+          <CardTitle>Contas</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           {accounts.map((account) => (
             <div key={account.id} className="rounded-md border p-3">
               <div className="flex items-center justify-between">
                 <span className="font-medium">
-                  {account.name} ({account.bank})
+                  {account.name} ({account.bank}
+                  {account.account_type === "checking" ? " · débito" : " · crédito"})
                 </span>
                 <Button
                   variant="ghost"
@@ -77,7 +79,9 @@ export function SettingsPanels({
                   Remover conta
                 </Button>
               </div>
-              {(account.cards ?? []).length > 0 ? (
+              {account.account_type === "checking" ? (
+                <p className="mt-2 pl-2 text-xs text-muted-foreground">Conta corrente, sem cartão</p>
+              ) : (account.cards ?? []).length > 0 ? (
                 <div className="mt-2 space-y-1 pl-2">
                   {account.cards!.map((card) => (
                     <div key={card.id} className="flex items-center justify-between text-sm">
@@ -111,13 +115,22 @@ export function SettingsPanels({
               value={accountName}
               onChange={(e) => setAccountName(e.target.value)}
             />
+            <Select value={accountType} onValueChange={(v) => setAccountType(v as "credit_card" | "checking")}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="credit_card">Cartão de crédito</SelectItem>
+                <SelectItem value="checking">Conta corrente (débito)</SelectItem>
+              </SelectContent>
+            </Select>
             <Select value={accountBank} onValueChange={(v) => setAccountBank(v as "nubank" | "itau")}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="nubank">Nubank (CSV)</SelectItem>
-                <SelectItem value="itau">Itaú (PDF)</SelectItem>
+                <SelectItem value="nubank">Nubank</SelectItem>
+                <SelectItem value="itau">Itaú</SelectItem>
               </SelectContent>
             </Select>
             <Button
@@ -126,10 +139,15 @@ export function SettingsPanels({
                 const formData = new FormData();
                 formData.set("name", accountName);
                 formData.set("bank", accountBank);
+                formData.set("accountType", accountType);
                 startTransition(async () => {
                   await createAccount(formData);
                   setAccountName("");
-                  toast.success("Conta criada com cartão principal");
+                  toast.success(
+                    accountType === "checking"
+                      ? "Conta corrente criada"
+                      : "Conta criada com cartão principal"
+                  );
                 });
               }}
             >
@@ -145,7 +163,9 @@ export function SettingsPanels({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {accounts.map((account) => (
+                  {accounts
+                    .filter((account) => account.account_type !== "checking")
+                    .map((account) => (
                     <SelectItem key={account.id} value={account.id}>
                       {account.name}
                     </SelectItem>

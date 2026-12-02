@@ -8,7 +8,19 @@ import { formatCurrency } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-export function PriceBoard({ purchases }: { purchases: PricePurchase[] }) {
+export function PriceBoard({
+  purchases,
+  categories,
+}: {
+  purchases: PricePurchase[];
+  categories: Array<{ id: string; name: string }>;
+}) {
+  function categoryName(slug: string) {
+    return (
+      categories.find((category) => category.id === slug || category.name === slug)?.name ??
+      productCategoryBySlug(slug).name
+    );
+  }
   const [query, setQuery] = useState("");
   const [storeId, setStoreId] = useState("todas");
 
@@ -73,7 +85,7 @@ export function PriceBoard({ purchases }: { purchases: PricePurchase[] }) {
               <div>
                 <h2 className="text-xl font-semibold">{group.name}</h2>
                 <p className="text-sm text-muted-foreground">
-                  {productCategoryBySlug(group.category.slug).name} · por {group.unit}
+                  {categoryName(group.category.slug)} · por {group.unit}
                   {group.points.length > 1
                     ? ` · de ${formatCurrency(group.cheapestCents)} a ${formatCurrency(group.highestCents)}`
                     : ""}

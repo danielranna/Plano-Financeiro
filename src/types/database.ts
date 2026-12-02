@@ -1,5 +1,5 @@
 export type ScopeType = "personal" | "household";
-export type AccountType = "credit_card";
+export type AccountType = "credit_card" | "checking";
 export type BankProvider = "nubank" | "itau";
 export type ImportStatus = "processing" | "done" | "error";
 export type HouseholdRole = "owner" | "member";
@@ -304,6 +304,7 @@ export interface ParsedTransaction {
   isIof: boolean;
   cardLastDigits?: string;
   cardId?: string | null;
+  referenceMonth?: string;
 }
 
 export interface DetectedCardSummary {
@@ -372,6 +373,7 @@ export interface Purchase {
     description: string;
     amount_cents: number;
     transaction_date: string;
+    category?: { name: string } | { name: string }[] | null;
   } | null;
 }
 

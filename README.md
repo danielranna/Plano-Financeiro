@@ -29,7 +29,7 @@ Se aparecer o erro *"No Output Directory named public"*, vá em **Project Settin
    - `supabase/migrations/002_fix_signup_trigger.sql`
    - `supabase/migrations/003_add_cards.sql`
    - `supabase/migrations/004_people_and_splits.sql`
-   - as migrations seguintes, até `supabase/migrations/011_purchase_details.sql`
+   - as migrations seguintes, até `supabase/migrations/012_checking_accounts.sql`
 3. Copie `.env.example` para `.env.local` e preencha:
 
 ```env

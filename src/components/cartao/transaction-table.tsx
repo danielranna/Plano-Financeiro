@@ -69,6 +69,7 @@ export function TransactionTable({
   );
   const [personFilter, setPersonFilter] = useState("all");
   const [uncategorizedOnly, setUncategorizedOnly] = useState(false);
+  const [originFilter, setOriginFilter] = useState("all");
   const [pending, startTransition] = useTransition();
   const detailed = useMemo(() => new Set(detailedTransactionIds), [detailedTransactionIds]);
 
@@ -82,6 +83,8 @@ export function TransactionTable({
   const filtered = useMemo(() => {
     return transactions.filter((tx) => {
       if (accountFilter !== "all" && tx.account_id !== accountFilter) return false;
+      if (originFilter === "debit" && tx.account?.account_type !== "checking") return false;
+      if (originFilter === "credit" && tx.account?.account_type === "checking") return false;
       if (cardFilter !== "all" && tx.card_id !== cardFilter) return false;
       if (
         monthFilter !== "all" &&
@@ -103,6 +106,7 @@ export function TransactionTable({
   }, [
     transactions,
     accountFilter,
+    originFilter,
     cardFilter,
     monthFilter,
     personFilter,
@@ -149,7 +153,7 @@ export function TransactionTable({
         <CardHeader>
           <CardTitle>Filtros</CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-4 md:grid-cols-3 lg:grid-cols-6">
+        <CardContent className="grid gap-4 md:grid-cols-3 lg:grid-cols-7">
           <div className="space-y-2">
             <Label>Conta</Label>
             <Select value={accountFilter} onValueChange={setAccountFilter}>
@@ -163,6 +167,19 @@ export function TransactionTable({
                     {account.name}
                   </SelectItem>
                 ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <Label>Origem</Label>
+            <Select value={originFilter} onValueChange={setOriginFilter}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Débito e crédito</SelectItem>
+                <SelectItem value="debit">Débito</SelectItem>
+                <SelectItem value="credit">Crédito</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -184,7 +201,7 @@ export function TransactionTable({
             </Select>
           </div>
           <div className="space-y-2">
-            <Label>Mês da fatura</Label>
+            <Label>Mês</Label>
             <Select value={monthFilter} onValueChange={setMonthFilter}>
               <SelectTrigger>
                 <SelectValue />

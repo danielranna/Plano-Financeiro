@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { PriceBoard } from "@/components/compras/price-board";
+import { getCategories } from "@/lib/actions/categories";
 import { listPurchases } from "@/lib/actions/purchases";
 import type { PricePurchase } from "@/lib/purchases/prices";
 import { Button } from "@/components/ui/button";
 
 export default async function PrecosPage() {
-  const purchases = await listPurchases();
+  const [purchases, categories] = await Promise.all([listPurchases(), getCategories()]);
   const rows: PricePurchase[] = purchases.map((purchase) => ({
     id: purchase.id,
     transactionId: purchase.transaction_id,
@@ -36,7 +37,10 @@ export default async function PrecosPage() {
           <Link href="/compras">Ver compras</Link>
         </Button>
       </div>
-      <PriceBoard purchases={rows} />
+      <PriceBoard
+        purchases={rows}
+        categories={categories.map((category) => ({ id: category.id, name: category.name }))}
+      />
     </div>
   );
 }

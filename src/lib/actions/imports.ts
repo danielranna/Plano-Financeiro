@@ -24,10 +24,10 @@ export type ConfirmImportResult =
 
 function friendlyImportError(message: string): string {
   if (/duplicate key|transactions_dedup_unique|23505/i.test(message)) {
-    return "Não foi possível gravar a fatura porque há lançamentos iguais na mesma data, valor e estabelecimento.";
+    return "Não foi possível gravar porque há lançamentos iguais na mesma data, valor e estabelecimento.";
   }
   if (/invalid input syntax for type date/i.test(message)) {
-    return "Uma das datas da fatura está em um formato inválido.";
+    return "Uma das datas está em um formato inválido.";
   }
   return message;
 }
@@ -182,7 +182,7 @@ async function saveImport(
       account_id: params.accountId,
       card_id: tx.cardId ?? null,
       import_id: importRow.id,
-      reference_month: params.referenceMonth,
+      reference_month: tx.referenceMonth ?? params.referenceMonth,
       transaction_date: tx.date,
       description: tx.description,
       merchant_key: tx.merchantKey,
