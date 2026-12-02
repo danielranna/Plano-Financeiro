@@ -29,6 +29,7 @@ Se aparecer o erro *"No Output Directory named public"*, vá em **Project Settin
    - `supabase/migrations/002_fix_signup_trigger.sql`
    - `supabase/migrations/003_add_cards.sql`
    - `supabase/migrations/004_people_and_splits.sql`
+   - as migrations seguintes, até `supabase/migrations/011_purchase_details.sql`
 3. Copie `.env.example` para `.env.local` e preencha:
 
 ```env
@@ -59,10 +60,21 @@ Confira também:
 
 - **Importação**: CSV Nubank e PDF Itaú com preview antes de confirmar
 - **Classificação**: bulk classify + regras por estabelecimento para auto-categorização
+- **Detalhe da compra**: a partir de uma linha do extrato, lançar loja e itens e comparar o preço do mesmo produto entre lojas
 - **Reembolso por pessoa**: atribuir/dividir gastos para cobrar Pai, Namorada, etc. (sem alterar totais de categoria)
 - **Planejamento**: receitas, despesas fixas, metas variáveis e limites de cartão
 - **Dashboard**: gráficos de categorias, comparação planejado vs. realizado, projeção de parcelas
 - **Multi-usuário**: dados pessoais + grupos compartilhados (households)
+
+## Supabase sem pausar
+
+No plano free o projeto pausa depois de 7 dias sem acesso. Na VPS, o script manda um SELECT a cada dois dias.
+
+```bash
+bash scripts/install-supabase-keepalive.sh
+```
+
+Preencha `~/.plano-financeiro-keepalive.env` com a URL e a chave anon. Se o projeto já estiver pausado, dê Resume uma vez no painel; o cron evita a próxima pausa. Um segundo projeto pode ir em `SUPABASE_URL_2` e `SUPABASE_ANON_KEY_2`.
 
 ## Testes
 

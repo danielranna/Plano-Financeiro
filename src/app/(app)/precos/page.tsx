@@ -1,0 +1,42 @@
+import Link from "next/link";
+import { PriceBoard } from "@/components/compras/price-board";
+import { listPurchases } from "@/lib/actions/purchases";
+import type { PricePurchase } from "@/lib/purchases/prices";
+import { Button } from "@/components/ui/button";
+
+export default async function PrecosPage() {
+  const purchases = await listPurchases();
+  const rows: PricePurchase[] = purchases.map((purchase) => ({
+    id: purchase.id,
+    transactionId: purchase.transaction_id,
+    storeId: purchase.store_id,
+    storeName: purchase.store?.name ?? "Loja",
+    purchasedAt: purchase.purchased_at,
+    items: (purchase.items ?? []).map((item) => ({
+      id: item.id,
+      name: item.name,
+      compareKey: item.compare_key,
+      categorySlug: item.category_slug,
+      quantity: item.quantity,
+      unit: item.unit,
+      unitPriceCents: item.unit_price_cents,
+    })),
+  }));
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">Preços</h1>
+          <p className="text-muted-foreground">
+            O mesmo produto nas lojas em que você já detalhou uma compra do extrato.
+          </p>
+        </div>
+        <Button variant="outline" asChild>
+          <Link href="/compras">Ver compras</Link>
+        </Button>
+      </div>
+      <PriceBoard purchases={rows} />
+    </div>
+  );
+}

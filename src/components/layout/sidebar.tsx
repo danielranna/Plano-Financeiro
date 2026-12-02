@@ -9,7 +9,9 @@ import {
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
+  Scale,
   Settings,
+  ShoppingCart,
   Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -22,6 +24,8 @@ const links = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/cartao/importar", label: "Importar fatura", icon: CreditCard },
   { href: "/cartao/transacoes", label: "Transações", icon: Wallet },
+  { href: "/compras", label: "Compras", icon: ShoppingCart },
+  { href: "/precos", label: "Preços", icon: Scale },
   { href: "/planejamento", label: "Planejamento", icon: Wallet },
   { href: "/configuracoes", label: "Configurações", icon: Settings },
 ];

@@ -1,0 +1,359 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import { getActiveScope } from "@/lib/scope";
+import { getProfile } from "@/lib/actions/profile";
+import { ITEM_UNITS, PRODUCT_CATEGORIES, STORE_TYPES } from "@/lib/purchases/catalog";
+import { compareKey, lineTotalCents } from "@/lib/purchases/prices";
+import type { Purchase, PurchaseDraftItem, Store } from "@/types/database";
+
+const PURCHASE_SELECT =
+  "*, store:stores(*), items:purchase_items(*), transaction:transactions(id, description, amount_cents, transaction_date)";
+
+function missingPurchaseTable(error: { code?: string; message: string }) {
+  return (
+    error.code === "42P01" ||
+    error.code === "PGRST205" ||
+    /could not find the table/i.test(error.message) ||
+    /schema cache/i.test(error.message) ||
+    /relation .* does not exist/i.test(error.message)
+  );
+}
+
+function revalidatePurchasePaths() {
+  revalidatePath("/compras");
+  revalidatePath("/precos");
+  revalidatePath("/cartao/transacoes");
+}
+
+function asNumber(value: number | string): number {
+  return typeof value === "number" ? value : Number(value);
+}
+
+function normalizePurchase(row: Purchase): Purchase {
+  return {
+    ...row,
+    items: [...(row.items ?? [])]
+      .map((item) => ({
+        ...item,
+        quantity: asNumber(item.quantity),
+        unit_price_cents: asNumber(item.unit_price_cents),
+        total_price_cents: asNumber(item.total_price_cents),
+      }))
+      .sort((a, b) => a.position - b.position),
+  };
+}
+
+async function requireProfile() {
+  const profile = await getProfile();
+  if (!profile) throw new Error("Não autenticado");
+  return profile;
+}
+
+export async function listStores(): Promise<Store[]> {
+  const supabase = await createClient();
+  const profile = await getProfile();
+  if (!profile) return [];
+
+  const { scope, householdId } = getActiveScope(profile);
+  let query = supabase.from("stores").select("*").order("name");
+  if (scope === "household" && householdId) {
+    query = query.eq("scope", "household").eq("household_id", householdId);
+  } else {
+    query = query.eq("scope", "personal").eq("user_id", profile.id);
+  }
+  const { data, error } = await query;
+  if (error) {
+    if (missingPurchaseTable(error)) return [];
+    throw new Error(error.message);
+  }
+  return data ?? [];
+}
+
+export async function listPurchases(): Promise<Purchase[]> {
+  const supabase = await createClient();
+  const profile = await getProfile();
+  if (!profile) return [];
+
+  const { scope, householdId } = getActiveScope(profile);
+  let query = supabase.from("purchases").select(PURCHASE_SELECT).order("purchased_at", { ascending: false });
+  if (scope === "household" && householdId) {
+    query = query.eq("scope", "household").eq("household_id", householdId);
+  } else {
+    query = query.eq("scope", "personal").eq("user_id", profile.id);
+  }
+  const { data, error } = await query;
+  if (error) {
+    if (missingPurchaseTable(error)) return [];
+    throw new Error(error.message);
+  }
+  return (data ?? []).map((row) => normalizePurchase(row as Purchase));
+}
+
+export async function listDetailedTransactionIds(): Promise<string[]> {
+  const supabase = await createClient();
+  const profile = await getProfile();
+  if (!profile) return [];
+
+  const { scope, householdId } = getActiveScope(profile);
+  let query = supabase.from("purchases").select("transaction_id");
+  if (scope === "household" && householdId) {
+    query = query.eq("scope", "household").eq("household_id", householdId);
+  } else {
+    query = query.eq("scope", "personal").eq("user_id", profile.id);
+  }
+  const { data, error } = await query;
+  if (error) {
+    if (missingPurchaseTable(error)) return [];
+    throw new Error(error.message);
+  }
+  return (data ?? []).map((row) => row.transaction_id as string);
+}
+
+export async function getPurchaseByTransaction(transactionId: string): Promise<Purchase | null> {
+  const supabase = await createClient();
+  const profile = await getProfile();
+  if (!profile) return null;
+
+  const { scope, householdId } = getActiveScope(profile);
+  let query = supabase.from("purchases").select(PURCHASE_SELECT).eq("transaction_id", transactionId);
+  if (scope === "household" && householdId) {
+    query = query.eq("scope", "household").eq("household_id", householdId);
+  } else {
+    query = query.eq("scope", "personal").eq("user_id", profile.id);
+  }
+  const { data, error } = await query.maybeSingle();
+  if (error) {
+    if (missingPurchaseTable(error)) return null;
+    throw new Error(error.message);
+  }
+  return data ? normalizePurchase(data as Purchase) : null;
+}
+
+export async function getTransactionForPurchase(transactionId: string) {
+  const supabase = await createClient();
+  const profile = await getProfile();
+  if (!profile) return null;
+
+  const { scope, householdId } = getActiveScope(profile);
+  let query = supabase
+    .from("transactions")
+    .select("id, description, transaction_date, amount_cents, account:accounts(name), card:cards(name)")
+    .eq("id", transactionId);
+  if (scope === "household" && householdId) {
+    query = query.eq("scope", "household").eq("household_id", householdId);
+  } else {
+    query = query.eq("scope", "personal").eq("user_id", profile.id);
+  }
+  const { data, error } = await query.maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+
+  const account = data.account as { name?: string } | { name?: string }[] | null;
+  const card = data.card as { name?: string } | { name?: string }[] | null;
+  const accountName = Array.isArray(account) ? account[0]?.name : account?.name;
+  const cardName = Array.isArray(card) ? card[0]?.name : card?.name;
+
+  return {
+    id: data.id as string,
+    description: data.description as string,
+    transactionDate: data.transaction_date as string,
+    amountCents: data.amount_cents as number,
+    accountName: accountName ?? null,
+    cardName: cardName ?? null,
+  };
+}
+
+function cleanItems(items: PurchaseDraftItem[]) {
+  const allowedCategories = new Set(PRODUCT_CATEGORIES.map((category) => category.slug));
+  const allowedUnits = new Set<string>(ITEM_UNITS);
+
+  return items
+    .map((item) => ({
+      name: item.name.trim(),
+      categorySlug: allowedCategories.has(item.categorySlug) ? item.categorySlug : "outros",
+      quantity: item.quantity,
+      unit: allowedUnits.has(item.unit) ? item.unit : "un",
+      unitPriceCents: Math.round(item.unitPriceCents),
+    }))
+    .filter((item) => item.name.length > 0);
+}
+
+async function findOrCreateStore(params: {
+  name: string;
+  storeType: string;
+  city: string | null;
+}) {
+  const supabase = await createClient();
+  const profile = await requireProfile();
+  const { scope, householdId } = getActiveScope(profile);
+  const name = params.name.trim().replace(/\s{2,}/g, " ");
+  if (!name) throw new Error("Informe a loja");
+
+  const storeType = STORE_TYPES.some((type) => type.slug === params.storeType)
+    ? params.storeType
+    : "outro";
+
+  let existingQuery = supabase.from("stores").select("*").ilike("name", name);
+  if (scope === "household" && householdId) {
+    existingQuery = existingQuery.eq("scope", "household").eq("household_id", householdId);
+  } else {
+    existingQuery = existingQuery.eq("scope", "personal").eq("user_id", profile.id);
+  }
+  const { data: existing, error: existingError } = await existingQuery.maybeSingle();
+  if (existingError) {
+    if (missingPurchaseTable(existingError)) {
+      throw new Error("Rode a migration 011_purchase_details.sql no Supabase");
+    }
+    throw new Error(existingError.message);
+  }
+
+  if (existing) {
+    const { error } = await supabase
+      .from("stores")
+      .update({ store_type: storeType, city: params.city })
+      .eq("id", existing.id);
+    if (error) throw new Error(error.message);
+    return existing.id as string;
+  }
+
+  const { data, error } = await supabase
+    .from("stores")
+    .insert({
+      user_id: profile.id,
+      household_id: scope === "household" ? householdId : null,
+      scope,
+      name,
+      store_type: storeType,
+      city: params.city,
+    })
+    .select("id")
+    .single();
+
+  if (error?.code === "23505") {
+    let again = supabase.from("stores").select("id").ilike("name", name);
+    if (scope === "household" && householdId) {
+      again = again.eq("scope", "household").eq("household_id", householdId);
+    } else {
+      again = again.eq("scope", "personal").eq("user_id", profile.id);
+    }
+    const { data: raced, error: racedError } = await again.maybeSingle();
+    if (racedError || !raced) throw new Error(error.message);
+    return raced.id as string;
+  }
+
+  if (error) throw new Error(error.message);
+  return data.id as string;
+}
+
+export async function savePurchaseDetail(input: {
+  transactionId: string;
+  storeName: string;
+  storeType: string;
+  city?: string;
+  purchasedAt: string;
+  notes?: string;
+  items: PurchaseDraftItem[];
+}) {
+  const supabase = await createClient();
+  const profile = await requireProfile();
+  const transaction = await getTransactionForPurchase(input.transactionId);
+  if (!transaction) throw new Error("Transação não encontrada neste plano");
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.purchasedAt)) {
+    throw new Error("Data inválida");
+  }
+
+  const items = cleanItems(input.items);
+  if (items.length === 0) throw new Error("Inclua pelo menos um item");
+  if (items.length > 200) throw new Error("Limite de 200 itens por compra");
+  if (items.some((item) => !Number.isFinite(item.quantity) || item.quantity <= 0)) {
+    throw new Error("Quantidade inválida");
+  }
+  if (items.some((item) => !Number.isFinite(item.unitPriceCents) || item.unitPriceCents < 0)) {
+    throw new Error("Preço inválido");
+  }
+
+  const city = input.city?.trim() || null;
+  const storeId = await findOrCreateStore({
+    name: input.storeName,
+    storeType: input.storeType,
+    city,
+  });
+
+  const { scope, householdId } = getActiveScope(profile);
+  const notes = input.notes?.trim() || null;
+  const existing = await getPurchaseByTransaction(input.transactionId);
+
+  let purchaseId = existing?.id;
+  if (existing) {
+    const { error } = await supabase
+      .from("purchases")
+      .update({
+        store_id: storeId,
+        purchased_at: input.purchasedAt,
+        notes,
+      })
+      .eq("id", existing.id);
+    if (error) throw new Error(error.message);
+
+    const { error: deleteError } = await supabase
+      .from("purchase_items")
+      .delete()
+      .eq("purchase_id", existing.id);
+    if (deleteError) throw new Error(deleteError.message);
+  } else {
+    const { data, error } = await supabase
+      .from("purchases")
+      .insert({
+        user_id: profile.id,
+        household_id: scope === "household" ? householdId : null,
+        scope,
+        transaction_id: input.transactionId,
+        store_id: storeId,
+        purchased_at: input.purchasedAt,
+        notes,
+      })
+      .select("id")
+      .single();
+    if (error) {
+      if (missingPurchaseTable(error)) {
+        throw new Error("Rode a migration 011_purchase_details.sql no Supabase");
+      }
+      throw new Error(error.message);
+    }
+    purchaseId = data.id as string;
+  }
+
+  if (!purchaseId) throw new Error("Não foi possível salvar a compra");
+
+  const { error: itemsError } = await supabase.from("purchase_items").insert(
+    items.map((item, index) => ({
+      purchase_id: purchaseId,
+      user_id: profile.id,
+      name: item.name,
+      compare_key: compareKey(item.name),
+      category_slug: item.categorySlug,
+      quantity: item.quantity,
+      unit: item.unit,
+      unit_price_cents: item.unitPriceCents,
+      total_price_cents: lineTotalCents(item.quantity, item.unitPriceCents),
+      position: index,
+    }))
+  );
+  if (itemsError) throw new Error(itemsError.message);
+
+  revalidatePurchasePaths();
+}
+
+export async function deletePurchaseDetail(transactionId: string) {
+  const supabase = await createClient();
+  await requireProfile();
+  const existing = await getPurchaseByTransaction(transactionId);
+  if (!existing) return;
+
+  const { error } = await supabase.from("purchases").delete().eq("id", existing.id);
+  if (error) throw new Error(error.message);
+  revalidatePurchasePaths();
+}

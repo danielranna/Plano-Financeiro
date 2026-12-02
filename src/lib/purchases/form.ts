@@ -1,0 +1,48 @@
+import { centsToMoneyInput } from "@/lib/utils";
+
+export interface PurchaseFormItem {
+  key: string;
+  name: string;
+  categorySlug: string;
+  quantity: string;
+  unit: string;
+  unitPrice: string;
+}
+
+export interface PurchaseFormValue {
+  storeName: string;
+  storeType: string;
+  city: string;
+  purchasedAt: string;
+  notes: string;
+  items: PurchaseFormItem[];
+}
+
+export function purchaseFormValueFromPurchase(purchase: {
+  purchased_at: string;
+  notes: string | null;
+  store?: { name: string; store_type: string; city: string | null } | null;
+  items?: Array<{
+    name: string;
+    category_slug: string;
+    quantity: number;
+    unit: string;
+    unit_price_cents: number;
+  }>;
+}): PurchaseFormValue {
+  return {
+    storeName: purchase.store?.name ?? "",
+    storeType: purchase.store?.store_type ?? "supermercado",
+    city: purchase.store?.city ?? "",
+    purchasedAt: purchase.purchased_at.slice(0, 10),
+    notes: purchase.notes ?? "",
+    items: (purchase.items ?? []).map((item) => ({
+      key: crypto.randomUUID(),
+      name: item.name,
+      categorySlug: item.category_slug,
+      quantity: String(item.quantity).replace(".", ","),
+      unit: item.unit,
+      unitPrice: centsToMoneyInput(item.unit_price_cents),
+    })),
+  };
+}

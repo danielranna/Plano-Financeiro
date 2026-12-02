@@ -329,3 +329,56 @@ export interface ParseResult {
   referenceMonth?: string;
   warnings: string[];
 }
+
+export interface Store {
+  id: string;
+  user_id: string;
+  household_id: string | null;
+  scope: ScopeType;
+  name: string;
+  store_type: string;
+  city: string | null;
+  created_at: string;
+}
+
+export interface PurchaseItem {
+  id: string;
+  purchase_id: string;
+  user_id: string;
+  name: string;
+  compare_key: string;
+  category_slug: string;
+  quantity: number;
+  unit: string;
+  unit_price_cents: number;
+  total_price_cents: number;
+  position: number;
+}
+
+export interface Purchase {
+  id: string;
+  user_id: string;
+  household_id: string | null;
+  scope: ScopeType;
+  transaction_id: string;
+  store_id: string;
+  purchased_at: string;
+  notes: string | null;
+  created_at: string;
+  store?: Store | null;
+  items?: PurchaseItem[];
+  transaction?: {
+    id: string;
+    description: string;
+    amount_cents: number;
+    transaction_date: string;
+  } | null;
+}
+
+export interface PurchaseDraftItem {
+  name: string;
+  categorySlug: string;
+  quantity: number;
+  unit: string;
+  unitPriceCents: number;
+}

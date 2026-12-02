@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import { classifyTransactions } from "@/lib/actions/transactions";
 import { SplitDialog } from "@/components/cartao/split-dialog";
@@ -48,12 +49,14 @@ export function TransactionTable({
   accounts,
   cards,
   people,
+  detailedTransactionIds,
 }: {
   transactions: Transaction[];
   categories: Category[];
   accounts: Account[];
   cards: CreditCard[];
   people: Person[];
+  detailedTransactionIds: string[];
 }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [splitDialogOpen, setSplitDialogOpen] = useState(false);
@@ -67,6 +70,7 @@ export function TransactionTable({
   const [personFilter, setPersonFilter] = useState("all");
   const [uncategorizedOnly, setUncategorizedOnly] = useState(false);
   const [pending, startTransition] = useTransition();
+  const detailed = useMemo(() => new Set(detailedTransactionIds), [detailedTransactionIds]);
 
   const months = useMemo(() => {
     const set = new Set(
@@ -283,6 +287,7 @@ export function TransactionTable({
                 <TableHead>Reembolso</TableHead>
                 <TableHead>Parcela</TableHead>
                 <TableHead className="text-right">Valor</TableHead>
+                <TableHead>Compra</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -340,6 +345,13 @@ export function TransactionTable({
                   </TableCell>
                   <TableCell className="text-right">
                     {formatCurrency(tx.amount_cents)}
+                  </TableCell>
+                  <TableCell>
+                    <Button variant="outline" size="sm" asChild>
+                      <Link href={`/compras/${tx.id}`}>
+                        {detailed.has(tx.id) ? "Ver itens" : "Detalhar"}
+                      </Link>
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}
