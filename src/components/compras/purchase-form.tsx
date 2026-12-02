@@ -6,7 +6,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { deletePurchaseDetail, savePurchaseDetail } from "@/lib/actions/purchases";
 import { ITEM_UNITS, suggestStoreName } from "@/lib/purchases/catalog";
-import { lineTotalCents, productDisplayName, statementDifferenceCents } from "@/lib/purchases/prices";
+import { lineTotalCents, statementDifferenceCents } from "@/lib/purchases/prices";
 import type { PurchaseFormItem, PurchaseFormValue } from "@/lib/purchases/form";
 import { formatCurrency, parseMoneyInputToCents } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -50,7 +50,7 @@ function emptyItem(categoryId: string): PurchaseFormItem {
 export interface KnownProduct {
   id: string;
   name: string;
-  brand: string | null;
+  brands: string[];
   defaultUnit: string;
 }
 
@@ -127,7 +127,6 @@ export function PurchaseForm({
     if (!product) return;
     updateItem(key, {
       name: product.name,
-      brand: product.brand ?? "",
       unit: product.defaultUnit,
     });
   }
@@ -328,12 +327,13 @@ export function PurchaseForm({
                     value=""
                     onChange={(event) => applyProduct(item.key, event.target.value)}
                   >
-                    <option value="">Produto já cadastrado</option>
-                    {products.map((product) => (
-                      <option key={product.id} value={product.id}>
-                        {productDisplayName(product.name, product.brand)} · {product.defaultUnit}
-                      </option>
-                    ))}
+                  <option value="">Produto já cadastrado</option>
+                  {products.map((product) => (
+                    <option key={product.id} value={product.id}>
+                      {product.name}
+                      {product.brands.length > 0 ? ` · ${product.brands.join(", ")}` : ""} · {product.defaultUnit}
+                    </option>
+                  ))}
                   </select>
                 ) : null}
                 <Input
@@ -342,12 +342,24 @@ export function PurchaseForm({
                   value={item.name}
                   onChange={(event) => updateItem(item.key, { name: event.target.value })}
                 />
-                <Input
-                  className="md:col-span-2"
-                  placeholder="Marca, ou vazio"
-                  value={item.brand}
-                  onChange={(event) => updateItem(item.key, { brand: event.target.value })}
-                />
+                <div className="md:col-span-2">
+                  <Input
+                    list={`brands-${item.key}`}
+                    placeholder="Marca, ou vazio"
+                    value={item.brand}
+                    onChange={(event) => updateItem(item.key, { brand: event.target.value })}
+                  />
+                  <datalist id={`brands-${item.key}`}>
+                    {(
+                      products.find(
+                        (product) =>
+                          product.name.localeCompare(item.name.trim(), "pt-BR", { sensitivity: "accent" }) === 0
+                      )?.brands ?? []
+                    ).map((brand) => (
+                      <option key={brand} value={brand} />
+                    ))}
+                  </datalist>
+                </div>
                 <select
                   aria-label="Categoria do produto"
                   className="flex h-10 rounded-md border border-input bg-background px-3 text-sm md:col-span-2"

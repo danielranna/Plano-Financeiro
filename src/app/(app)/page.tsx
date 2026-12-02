@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getBudgetDetails } from "@/lib/actions/budget";
 import { getInstallmentProjections } from "@/lib/actions/installments";
 import { getPeople } from "@/lib/actions/people";
-import { listPurchaseMarks } from "@/lib/actions/purchases";
+import { listPurchaseMarks, listPurchases } from "@/lib/actions/purchases";
 import { getAmountsOwedByPerson } from "@/lib/actions/splits";
 import {
   getAccountTotals,
@@ -17,7 +17,9 @@ import {
   getSpendingByCategory,
   getTransactions,
 } from "@/lib/actions/transactions";
+import { StockAlerts } from "@/components/compras/stock-alerts";
 import { isStoreDetailCategory } from "@/lib/purchases/catalog";
+import { usageForecasts, type UsageSample } from "@/lib/purchases/usage";
 import { formatReferenceMonthLabel } from "@/lib/transactions/summary";
 import { formatCurrency, toReferenceMonth } from "@/lib/utils";
 
@@ -52,6 +54,7 @@ export default async function DashboardPage({
     allTransactions,
     people,
     purchaseMarks,
+    purchases,
   ] = await Promise.all([
     getSpendingByCategory(referenceMonth),
     getAccountTotals(referenceMonth),
@@ -62,6 +65,7 @@ export default async function DashboardPage({
     getTransactions(),
     getPeople(),
     listPurchaseMarks(),
+    listPurchases(),
   ]);
 
   const monthComparison =
@@ -171,6 +175,24 @@ export default async function DashboardPage({
             </Link>
           </CardContent>
         </Card>
+        </div>
+      <StockAlerts
+        compact
+        forecasts={usageForecasts(
+          purchases.flatMap((purchase) =>
+            (purchase.items ?? []).map(
+              (item): UsageSample => ({
+                name: item.name,
+                date: purchase.purchased_at,
+                quantity: item.quantity,
+                unit: item.unit,
+              })
+            )
+          ),
+          new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date())
+        )}
+      />
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {totalOwed > 0 ? (
           <Card>
             <CardHeader className="pb-2">

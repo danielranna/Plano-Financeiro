@@ -29,7 +29,7 @@ export default async function PurchaseDetailPage({
         <div>
           <h1 className="text-2xl font-bold">Detalhe da compra</h1>
           <p className="text-muted-foreground">
-            O tipo é a categoria do lançamento. O produto leva nome e marca — deixe a marca vazia quando não tiver, como pão francês. A soma precisa fechar com o valor do extrato.
+            O produto é um só, como maionese ou detergente. A marca é opcional. A quantidade e a data entram na média de uso. A soma precisa fechar com o valor do extrato.
           </p>
         </div>
         <Button variant="outline" asChild>
@@ -44,7 +44,7 @@ export default async function PurchaseDetailPage({
         products={products.map((product) => ({
           id: product.id,
           name: product.name,
-          brand: product.brand,
+          brands: product.brands,
           defaultUnit: product.default_unit,
         }))}
         baskets={purchases

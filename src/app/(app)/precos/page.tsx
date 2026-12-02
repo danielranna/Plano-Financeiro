@@ -1,12 +1,23 @@
 import Link from "next/link";
 import { PriceBoard } from "@/components/compras/price-board";
+import { ProductRegistry } from "@/components/compras/product-registry";
+import { StockAlerts } from "@/components/compras/stock-alerts";
 import { getCategories } from "@/lib/actions/categories";
-import { listPurchases } from "@/lib/actions/purchases";
+import { listProducts, listPurchases } from "@/lib/actions/purchases";
 import type { PricePurchase } from "@/lib/purchases/prices";
+import { usageForecasts, type UsageSample } from "@/lib/purchases/usage";
 import { Button } from "@/components/ui/button";
 
+function todayInBrazil() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+}
+
 export default async function PrecosPage() {
-  const [purchases, categories] = await Promise.all([listPurchases(), getCategories()]);
+  const [purchases, categories, products] = await Promise.all([
+    listPurchases(),
+    getCategories(),
+    listProducts(),
+  ]);
   const rows: PricePurchase[] = purchases.map((purchase) => ({
     id: purchase.id,
     transactionId: purchase.transaction_id,
@@ -31,13 +42,36 @@ export default async function PrecosPage() {
         <div>
           <h1 className="text-2xl font-bold">Preços</h1>
             <p className="text-muted-foreground">
-            O mesmo produto e a mesma marca, nas lojas em que você já detalhou a compra. Sem marca, como pão francês, compara só pelo nome.
+            Um produto, várias marcas e várias lojas. A média de uso diz quando o estoque está perto de acabar.
           </p>
         </div>
         <Button variant="outline" asChild>
           <Link href="/compras">Ver compras</Link>
         </Button>
       </div>
+      <ProductRegistry
+        products={products.map((product) => ({
+          id: product.id,
+          name: product.name,
+          defaultUnit: product.default_unit,
+          brands: product.brands,
+        }))}
+      />
+      <StockAlerts
+        forecasts={usageForecasts(
+          purchases.flatMap((purchase) =>
+            (purchase.items ?? []).map(
+              (item): UsageSample => ({
+                name: item.name,
+                date: purchase.purchased_at,
+                quantity: item.quantity,
+                unit: item.unit,
+              })
+            )
+          ),
+          todayInBrazil()
+        )}
+      />
       <PriceBoard
         purchases={rows}
         categories={categories.map((category) => ({ id: category.id, name: category.name }))}

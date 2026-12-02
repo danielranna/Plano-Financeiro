@@ -348,8 +348,8 @@ export interface CatalogProduct {
   household_id: string | null;
   scope: ScopeType;
   name: string;
-  brand: string | null;
   default_unit: string;
+  brands: string[];
   created_at: string;
 }
 

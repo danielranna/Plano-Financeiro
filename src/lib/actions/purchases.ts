@@ -6,7 +6,7 @@ import { getActiveScope } from "@/lib/scope";
 import { getProfile } from "@/lib/actions/profile";
 import { classifyTransactions } from "@/lib/actions/transactions";
 import { ITEM_UNITS } from "@/lib/purchases/catalog";
-import { itemsTotalCents, lineTotalCents, productCompareKey, statementDifferenceCents } from "@/lib/purchases/prices";
+import { compareKey, itemsTotalCents, lineTotalCents, statementDifferenceCents } from "@/lib/purchases/prices";
 import type { CatalogProduct, Purchase, PurchaseDraftItem, Store } from "@/types/database";
 
 const PURCHASE_SELECT =
@@ -89,7 +89,36 @@ export async function listProducts(): Promise<CatalogProduct[]> {
     if (missingPurchaseTable(error)) return [];
     throw new Error(error.message);
   }
-  return (data ?? []) as CatalogProduct[];
+  const products = (data ?? []) as Array<Omit<CatalogProduct, "brands"> & { brand?: string | null }>;
+  const ids = products.map((product) => product.id);
+  const brandsByProduct = new Map<string, string[]>();
+  if (ids.length > 0) {
+    const { data: brandRows, error: brandError } = await supabase
+      .from("product_brands")
+      .select("product_id, name")
+      .in("product_id", ids);
+    if (brandError) {
+      if (!missingPurchaseTable(brandError)) throw new Error(brandError.message);
+    } else {
+      for (const row of brandRows ?? []) {
+        const list = brandsByProduct.get(row.product_id as string) ?? [];
+        list.push(row.name as string);
+        brandsByProduct.set(row.product_id as string, list);
+      }
+    }
+  }
+  return products.map((product) => ({
+    id: product.id,
+    user_id: product.user_id,
+    household_id: product.household_id,
+    scope: product.scope,
+    name: product.name,
+    default_unit: product.default_unit,
+    created_at: product.created_at,
+    brands: (brandsByProduct.get(product.id) ?? (product.brand ? [product.brand] : [])).sort((a, b) =>
+      a.localeCompare(b, "pt-BR")
+    ),
+  }));
 }
 
 export async function listPurchases(): Promise<Purchase[]> {
@@ -290,29 +319,31 @@ async function findOrCreateStore(params: {
   return data.id as string;
 }
 
-async function findOrCreateProduct(params: { name: string; brand: string | null; unit: string }) {
+function migrationHint(error: { code?: string; message: string }) {
+  if (missingPurchaseTable(error) || /brand/i.test(error.message)) {
+    return "Rode as migrations 013_products.sql e 014_product_brands.sql no Supabase";
+  }
+  return null;
+}
+
+async function findOrCreateProduct(params: { name: string; unit: string }) {
   const supabase = await createClient();
   const profile = await requireProfile();
   const { scope, householdId } = getActiveScope(profile);
   const name = params.name.trim().replace(/\s{2,}/g, " ");
-  const brand = params.brand?.trim().replace(/\s{2,}/g, " ") || null;
   if (!name) throw new Error("Informe o produto");
 
-  let existingQuery = supabase.from("products").select("id").ilike("name", name).eq("default_unit", params.unit);
-  existingQuery = brand ? existingQuery.ilike("brand", brand) : existingQuery.is("brand", null);
+  let existingQuery = supabase.from("products").select("id").ilike("name", name).limit(1);
   if (scope === "household" && householdId) {
     existingQuery = existingQuery.eq("scope", "household").eq("household_id", householdId);
   } else {
     existingQuery = existingQuery.eq("scope", "personal").eq("user_id", profile.id);
   }
-  const { data: existing, error: existingError } = await existingQuery.maybeSingle();
+  const { data: existingRows, error: existingError } = await existingQuery;
   if (existingError) {
-    if (missingPurchaseTable(existingError)) {
-      throw new Error("Rode a migration 013_products.sql no Supabase");
-    }
-    throw new Error(existingError.message);
+    throw new Error(migrationHint(existingError) ?? existingError.message);
   }
-  if (existing) return existing.id as string;
+  if (existingRows && existingRows.length > 0) return existingRows[0].id as string;
 
   const { data, error } = await supabase
     .from("products")
@@ -321,32 +352,54 @@ async function findOrCreateProduct(params: { name: string; brand: string | null;
       household_id: scope === "household" ? householdId : null,
       scope,
       name,
-      brand,
       default_unit: params.unit,
     })
     .select("id")
     .single();
 
   if (error?.code === "23505") {
-    let again = supabase.from("products").select("id").ilike("name", name).eq("default_unit", params.unit);
-    again = brand ? again.ilike("brand", brand) : again.is("brand", null);
+    let again = supabase.from("products").select("id").ilike("name", name).limit(1);
     if (scope === "household" && householdId) {
       again = again.eq("scope", "household").eq("household_id", householdId);
     } else {
       again = again.eq("scope", "personal").eq("user_id", profile.id);
     }
-    const { data: raced, error: racedError } = await again.maybeSingle();
-    if (racedError || !raced) throw new Error(error.message);
-    return raced.id as string;
+    const { data: raced, error: racedError } = await again;
+    if (racedError || !raced?.[0]) throw new Error(error.message);
+    return raced[0].id as string;
   }
 
-  if (error) {
-    if (missingPurchaseTable(error)) {
-      throw new Error("Rode a migration 013_products.sql no Supabase");
-    }
-    throw new Error(error.message);
-  }
+  if (error) throw new Error(migrationHint(error) ?? error.message);
   return data.id as string;
+}
+
+async function ensureBrand(productId: string, brand: string | null) {
+  const name = brand?.trim().replace(/\s{2,}/g, " ") || "";
+  if (!name) return;
+  const supabase = await createClient();
+  const { data: existing, error: existingError } = await supabase
+    .from("product_brands")
+    .select("id")
+    .eq("product_id", productId)
+    .ilike("name", name)
+    .maybeSingle();
+  if (existingError) throw new Error(migrationHint(existingError) ?? existingError.message);
+  if (existing) return;
+
+  const { error } = await supabase.from("product_brands").insert({ product_id: productId, name });
+  if (error?.code === "23505") return;
+  if (error) throw new Error(migrationHint(error) ?? error.message);
+}
+
+export async function saveCatalogProduct(input: { name: string; unit: string; brands: string }) {
+  const unit = ITEM_UNITS.includes(input.unit as (typeof ITEM_UNITS)[number]) ? input.unit : "un";
+  const productId = await findOrCreateProduct({ name: input.name, unit });
+  const brands = input.brands
+    .split(/[,;\n]/)
+    .map((brand) => brand.trim())
+    .filter(Boolean);
+  for (const brand of brands) await ensureBrand(productId, brand);
+  revalidatePurchasePaths();
 }
 
 export async function savePurchaseDetail(input: {
@@ -431,9 +484,11 @@ export async function savePurchaseDetail(input: {
 
   const productIds = new Map<string, string>();
   for (const item of items) {
-    const identity = `${productCompareKey(item.name, item.brand)}|${item.unit}`;
-    if (productIds.has(identity)) continue;
-    productIds.set(identity, await findOrCreateProduct(item));
+    const identity = compareKey(item.name);
+    if (!productIds.has(identity)) {
+      productIds.set(identity, await findOrCreateProduct({ name: item.name, unit: item.unit }));
+    }
+    await ensureBrand(productIds.get(identity) as string, item.brand);
   }
 
   const { error: itemsError } = await supabase.from("purchase_items").insert(
@@ -442,8 +497,8 @@ export async function savePurchaseDetail(input: {
       user_id: profile.id,
       name: item.name,
       brand: item.brand,
-      product_id: productIds.get(`${productCompareKey(item.name, item.brand)}|${item.unit}`),
-      compare_key: productCompareKey(item.name, item.brand),
+      product_id: productIds.get(compareKey(item.name)),
+      compare_key: compareKey(item.name),
       category_slug: item.categorySlug,
       quantity: item.quantity,
       unit: item.unit,

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { productCategoryBySlug } from "@/lib/purchases/catalog";
-import { compareKey, formatIsoDate, priceGroups, productDisplayName, type PricePurchase } from "@/lib/purchases/prices";
+import { compareKey, formatIsoDate, priceGroups, type PricePurchase } from "@/lib/purchases/prices";
 import { formatCurrency } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -74,7 +74,7 @@ export function PriceBoard({
         <p className="text-sm text-muted-foreground">
           {query
             ? "Nenhum item com esse nome."
-            : "Quando o mesmo produto aparecer em mais de uma compra, a comparação fica aqui. Busque um nome para ver um preço avulso."}
+            : "Quando o mesmo produto aparecer em mais de uma compra, marcas e lojas ficam aqui. Busque um nome para ver um preço avulso."}
         </p>
       ) : null}
 
@@ -83,9 +83,9 @@ export function PriceBoard({
           <article key={group.key} className="rounded-xl border bg-card p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
-                <h2 className="text-xl font-semibold">{productDisplayName(group.name, group.brand)}</h2>
+                <h2 className="text-xl font-semibold">{group.name}</h2>
                 <p className="text-sm text-muted-foreground">
-                  {categoryName(group.category.slug)} · {group.brand ? group.brand : "sem marca"} · por {group.unit}
+                  {categoryName(group.category.slug)} · por {group.unit}
                   {group.points.length > 1
                     ? ` · de ${formatCurrency(group.cheapestCents)} a ${formatCurrency(group.highestCents)}`
                     : ""}
@@ -98,15 +98,19 @@ export function PriceBoard({
             </div>
             <ul className="mt-4 divide-y">
               {group.points.map((point) => {
-                const cheapest = point.unitPriceCents === group.cheapestCents && group.points.length > 1;
+                const cheapest =
+                  point.unit === group.unit &&
+                  point.unitPriceCents === group.cheapestCents &&
+                  group.points.length > 1;
                 return (
                   <li key={point.itemId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                     <Link href={`/compras/${point.transactionId}`} className="hover:underline">
-                      {formatIsoDate(point.date)} · {point.storeName}
-                      {point.quantity !== 1 ? ` · ${point.quantity} ${group.unit}` : ""}
+                      {formatIsoDate(point.date)} · {point.storeName} · {point.brand ?? "sem marca"}
+                      {point.quantity !== 1 ? ` · ${point.quantity} ${point.unit}` : ""}
                     </Link>
                     <span className="tabular-nums">
                       {formatCurrency(point.unitPriceCents)}
+                      <span className="text-muted-foreground"> / {point.unit}</span>
                       {cheapest ? (
                         <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">
                           menor

@@ -3,7 +3,6 @@ import {
   compareKey,
   lineTotalCents,
   priceGroups,
-  productCompareKey,
   statementDifferenceCents,
   type PricePurchase,
 } from "@/lib/purchases/prices";
@@ -13,11 +12,8 @@ describe("purchase prices", () => {
     expect(compareKey("Feijão 1kg")).toBe(compareKey("feijao"));
   });
 
-  it("separa o mesmo produto por marca e junta o que não tem marca", () => {
-    expect(productCompareKey("Arroz", "Tio João")).toBe(productCompareKey("arroz", "tio joao"));
-    expect(productCompareKey("Arroz", "Tio João")).not.toBe(productCompareKey("Arroz", "Camil"));
-    expect(productCompareKey("Pão francês", "")).toBe(productCompareKey("pao frances", null));
-    expect(productCompareKey("Pão francês", "")).not.toBe(productCompareKey("Pão francês", "Wickbold"));
+  it("trata o produto pelo nome, sem a marca", () => {
+    expect(compareKey("Maionese")).toBe(compareKey("maionese"));
   });
 
   it("calcula o total da linha em centavos", () => {
@@ -78,7 +74,7 @@ describe("purchase prices", () => {
     expect(group.points.map((point) => point.storeName)).toEqual(["Carrefour", "Atacadão"]);
   });
 
-  it("não mistura arroz de marcas diferentes", () => {
+  it("junta o produto e compara marca e loja na mesma lista", () => {
     const purchases: PricePurchase[] = [
       {
         id: "p1",
@@ -91,7 +87,7 @@ describe("purchase prices", () => {
             id: "i1",
             name: "Arroz",
             brand: "Tio João",
-            compareKey: productCompareKey("Arroz", "Tio João"),
+            compareKey: "arroz",
             categorySlug: "mantimentos",
             quantity: 1,
             unit: "kg",
@@ -110,7 +106,7 @@ describe("purchase prices", () => {
             id: "i2",
             name: "Arroz",
             brand: "Camil",
-            compareKey: productCompareKey("Arroz", "Camil"),
+            compareKey: "arroz",
             categorySlug: "mantimentos",
             quantity: 1,
             unit: "kg",
@@ -121,7 +117,9 @@ describe("purchase prices", () => {
     ];
 
     const groups = priceGroups(purchases);
-    expect(groups).toHaveLength(2);
-    expect(groups.map((group) => group.brand).sort()).toEqual(["Camil", "Tio João"]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].name).toBe("Arroz");
+    expect(groups[0].cheapestCents).toBe(649);
+    expect(groups[0].points.map((point) => point.brand).sort()).toEqual(["Camil", "Tio João"]);
   });
 });

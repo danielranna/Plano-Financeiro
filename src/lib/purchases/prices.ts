@@ -28,6 +28,7 @@ export interface PricePoint {
   date: string;
   unitPriceCents: number;
   quantity: number;
+  unit: string;
   name: string;
   brand: string | null;
 }
@@ -35,7 +36,6 @@ export interface PricePoint {
 export interface PriceGroup {
   key: string;
   name: string;
-  brand: string | null;
   category: ProductCategory;
   unit: string;
   points: PricePoint[];
@@ -52,13 +52,6 @@ export function compareKey(name: string): string {
     .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-}
-
-/** Mesmo nome e mesma marca viram o mesmo produto. Sem marca, como pão francês, agrupa só pelo nome. */
-export function productCompareKey(name: string, brand?: string | null): string {
-  const nameKey = compareKey(name);
-  const brandKey = compareKey(brand ?? "");
-  return brandKey ? `${nameKey}|${brandKey}` : nameKey;
 }
 
 export function productDisplayName(name: string, brand?: string | null): string {
@@ -80,6 +73,13 @@ export function statementDifferenceCents(statementCents: number, itemsCents: num
   return itemsCents - Math.abs(statementCents);
 }
 
+/** g e ml passam para kg e l, para o preço por unidade ficar comparável. */
+export function canonicalPrice(unit: string, unitPriceCents: number): { unit: string; unitPriceCents: number } {
+  if (unit === "g") return { unit: "kg", unitPriceCents: Math.round(unitPriceCents * 1000) };
+  if (unit === "ml") return { unit: "l", unitPriceCents: Math.round(unitPriceCents * 1000) };
+  return { unit, unitPriceCents };
+}
+
 export function formatIsoDate(iso: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
   if (!match) return iso;
@@ -91,18 +91,17 @@ export function priceGroups(purchases: PricePurchase[]): PriceGroup[] {
 
   for (const purchase of purchases) {
     for (const item of purchase.items) {
-      const identity = item.compareKey || productCompareKey(item.name, item.brand);
-      const key = `${identity}|${item.unit}`;
+      const key = compareKey(item.name);
+      const priced = canonicalPrice(item.unit, item.unitPriceCents);
       const brand = item.brand?.trim() || null;
       const current = groups.get(key) ?? {
         key,
         name: item.name.trim(),
-        brand,
         category: productCategoryBySlug(item.categorySlug),
-        unit: item.unit,
+        unit: priced.unit,
         points: [],
-        cheapestCents: item.unitPriceCents,
-        highestCents: item.unitPriceCents,
+        cheapestCents: priced.unitPriceCents,
+        highestCents: priced.unitPriceCents,
       };
       current.points.push({
         purchaseId: purchase.id,
@@ -110,13 +109,16 @@ export function priceGroups(purchases: PricePurchase[]): PriceGroup[] {
         itemId: item.id,
         storeName: purchase.storeName,
         date: purchase.purchasedAt,
-        unitPriceCents: item.unitPriceCents,
+        unitPriceCents: priced.unitPriceCents,
         quantity: item.quantity,
+        unit: priced.unit,
         name: item.name.trim(),
         brand,
       });
-      current.cheapestCents = Math.min(current.cheapestCents, item.unitPriceCents);
-      current.highestCents = Math.max(current.highestCents, item.unitPriceCents);
+      if (priced.unit === current.unit) {
+        current.cheapestCents = Math.min(current.cheapestCents, priced.unitPriceCents);
+        current.highestCents = Math.max(current.highestCents, priced.unitPriceCents);
+      }
       groups.set(key, current);
     }
   }
@@ -124,10 +126,7 @@ export function priceGroups(purchases: PricePurchase[]): PriceGroup[] {
   for (const group of groups.values()) {
     group.points.sort((a, b) => b.date.localeCompare(a.date) || a.unitPriceCents - b.unitPriceCents);
     const latest = group.points[0];
-    if (latest) {
-      group.name = latest.name;
-      group.brand = latest.brand;
-    }
+    if (latest) group.name = latest.name;
   }
 
   return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
