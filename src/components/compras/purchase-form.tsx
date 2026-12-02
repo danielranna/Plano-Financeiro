@@ -7,8 +7,9 @@ import { toast } from "sonner";
 import { deletePurchaseDetail, savePurchaseDetail } from "@/lib/actions/purchases";
 import { ITEM_UNITS, suggestStoreName } from "@/lib/purchases/catalog";
 import { lineTotalCents, statementDifferenceCents } from "@/lib/purchases/prices";
+import { parseReceiptMarkdown } from "@/lib/purchases/receipt";
 import type { PurchaseFormItem, PurchaseFormValue } from "@/lib/purchases/form";
-import { formatCurrency, parseMoneyInputToCents } from "@/lib/utils";
+import { centsToMoneyInput, formatCurrency, parseMoneyInputToCents } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -86,6 +87,7 @@ export function PurchaseForm({
   const [city, setCity] = useState(initial?.city || "");
   const [purchasedAt, setPurchasedAt] = useState(initial?.purchasedAt || transaction.transactionDate.slice(0, 10));
   const [notes, setNotes] = useState(initial?.notes || "");
+  const [receiptText, setReceiptText] = useState("");
   const [items, setItems] = useState<PurchaseFormItem[]>(
     initial?.items.length ? initial.items : [emptyItem(transaction.categoryId ?? "")]
   );
@@ -129,6 +131,41 @@ export function PurchaseForm({
       name: product.name,
       unit: product.defaultUnit,
     });
+  }
+
+  function readReceipt() {
+    const parsed = parseReceiptMarkdown(
+      receiptText,
+      products.map((product) => ({ name: product.name, brands: product.brands }))
+    );
+    if (parsed.lines.length === 0) {
+      toast.error(parsed.warnings[0] ?? "Não achei itens nessa nota");
+      return;
+    }
+    const hasItems = items.some((item) => item.name.trim());
+    if (hasItems && !window.confirm("Substituir os itens atuais pelos da nota?")) return;
+    if (parsed.purchasedAt) setPurchasedAt(parsed.purchasedAt);
+    setItems(
+      parsed.lines.map((line) => ({
+        key: crypto.randomUUID(),
+        name: line.productName,
+        brand: line.brand,
+        categorySlug: categoryId,
+        quantity: String(line.quantity).replace(".", ","),
+        unit: line.unit,
+        unitPrice: centsToMoneyInput(line.unitPriceCents),
+        receiptNote: line.note,
+        receiptStatus: line.status,
+      }))
+    );
+    const review = parsed.lines.filter((line) => line.status === "revisar").length;
+    const warning = parsed.warnings[0];
+    toast.success(
+      review > 0
+        ? `${parsed.lines.length} itens. ${review} para revisar.`
+        : `${parsed.lines.length} itens lidos.`
+    );
+    if (warning) toast.warning(warning);
   }
 
   function copyBasket() {
@@ -306,10 +343,46 @@ export function PurchaseForm({
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
+          <div className="space-y-2 rounded-lg border border-dashed p-3">
+            <Label htmlFor="receipt-md">Nota fiscal em markdown</Label>
+            <textarea
+              id="receipt-md"
+              className="min-h-28 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              value={receiptText}
+              onChange={(event) => setReceiptText(event.target.value)}
+              placeholder="Cole aqui o markdown da NFC-e, com a tabela de itens."
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={readReceipt} disabled={!receiptText.trim()}>
+                Ler nota
+              </Button>
+              <label className="text-sm text-muted-foreground">
+                <input
+                  type="file"
+                  accept=".md,.txt,text/markdown,text/plain"
+                  className="mr-2 text-sm"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (!file) return;
+                    void file.text().then(setReceiptText);
+                  }}
+                />
+                ou escolha o arquivo
+              </label>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              O que a nota deixa claro vira produto e marca. O que vier cortado ou estranho fica marcado para você corrigir.
+            </p>
+          </div>
           {items.map((item, index) => (
             <div key={item.key} className="rounded-lg border p-3">
-              <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
-                <span>Item {index + 1}</span>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span className="flex flex-wrap items-center gap-2">
+                  Item {index + 1}
+                  {item.receiptStatus === "entendeu" ? <Badge variant="success">entendeu</Badge> : null}
+                  {item.receiptStatus === "revisar" ? <Badge variant="warning">revisar</Badge> : null}
+                  {item.receiptNote ? <span>{item.receiptNote}</span> : null}
+                </span>
                 <button
                   type="button"
                   className="inline-flex items-center gap-1 hover:text-destructive"

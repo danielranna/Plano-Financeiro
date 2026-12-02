@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { PriceBoard } from "@/components/compras/price-board";
-import { ProductRegistry } from "@/components/compras/product-registry";
 import { StockAlerts } from "@/components/compras/stock-alerts";
 import { getCategories } from "@/lib/actions/categories";
-import { listProducts, listPurchases } from "@/lib/actions/purchases";
+import { listPurchases } from "@/lib/actions/purchases";
 import type { PricePurchase } from "@/lib/purchases/prices";
 import { usageForecasts, type UsageSample } from "@/lib/purchases/usage";
 import { Button } from "@/components/ui/button";
@@ -13,11 +12,7 @@ function todayInBrazil() {
 }
 
 export default async function PrecosPage() {
-  const [purchases, categories, products] = await Promise.all([
-    listPurchases(),
-    getCategories(),
-    listProducts(),
-  ]);
+  const [purchases, categories] = await Promise.all([listPurchases(), getCategories()]);
   const rows: PricePurchase[] = purchases.map((purchase) => ({
     id: purchase.id,
     transactionId: purchase.transaction_id,
@@ -45,18 +40,15 @@ export default async function PrecosPage() {
             Um produto, várias marcas e várias lojas. A média de uso diz quando o estoque está perto de acabar.
           </p>
         </div>
-        <Button variant="outline" asChild>
-          <Link href="/compras">Ver compras</Link>
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" asChild>
+            <Link href="/produtos">Produtos</Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link href="/compras">Ver compras</Link>
+          </Button>
+        </div>
       </div>
-      <ProductRegistry
-        products={products.map((product) => ({
-          id: product.id,
-          name: product.name,
-          defaultUnit: product.default_unit,
-          brands: product.brands,
-        }))}
-      />
       <StockAlerts
         forecasts={usageForecasts(
           purchases.flatMap((purchase) =>

@@ -25,7 +25,9 @@ function missingPurchaseTable(error: { code?: string; message: string }) {
 function revalidatePurchasePaths() {
   revalidatePath("/compras");
   revalidatePath("/precos");
+  revalidatePath("/produtos");
   revalidatePath("/cartao/transacoes");
+  revalidatePath("/");
 }
 
 function asNumber(value: number | string): number {
@@ -399,6 +401,52 @@ export async function saveCatalogProduct(input: { name: string; unit: string; br
     .map((brand) => brand.trim())
     .filter(Boolean);
   for (const brand of brands) await ensureBrand(productId, brand);
+  revalidatePurchasePaths();
+}
+
+export async function updateCatalogProduct(input: { id: string; name: string; unit: string }) {
+  const supabase = await createClient();
+  await requireProfile();
+  const name = input.name.trim().replace(/\s{2,}/g, " ");
+  if (!name) throw new Error("Informe o produto");
+  const unit = ITEM_UNITS.includes(input.unit as (typeof ITEM_UNITS)[number]) ? input.unit : "un";
+
+  const { error } = await supabase.from("products").update({ name, default_unit: unit }).eq("id", input.id);
+  if (error) throw new Error(migrationHint(error) ?? error.message);
+
+  const { error: itemsError } = await supabase
+    .from("purchase_items")
+    .update({ name, compare_key: compareKey(name) })
+    .eq("product_id", input.id);
+  if (itemsError) throw new Error(itemsError.message);
+  revalidatePurchasePaths();
+}
+
+export async function deleteCatalogProduct(id: string) {
+  const supabase = await createClient();
+  await requireProfile();
+  const { error } = await supabase.from("products").delete().eq("id", id);
+  if (error) throw new Error(migrationHint(error) ?? error.message);
+  revalidatePurchasePaths();
+}
+
+export async function addProductBrand(input: { productId: string; name: string }) {
+  await requireProfile();
+  await ensureBrand(input.productId, input.name);
+  revalidatePurchasePaths();
+}
+
+export async function removeProductBrand(input: { productId: string; name: string }) {
+  const supabase = await createClient();
+  await requireProfile();
+  const name = input.name.trim();
+  if (!name) return;
+  const { error } = await supabase
+    .from("product_brands")
+    .delete()
+    .eq("product_id", input.productId)
+    .ilike("name", name);
+  if (error) throw new Error(migrationHint(error) ?? error.message);
   revalidatePurchasePaths();
 }
 

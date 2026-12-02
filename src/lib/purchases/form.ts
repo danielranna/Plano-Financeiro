@@ -8,6 +8,8 @@ export interface PurchaseFormItem {
   quantity: string;
   unit: string;
   unitPrice: string;
+  receiptNote?: string;
+  receiptStatus?: "entendeu" | "revisar";
 }
 
 export interface PurchaseFormValue {
