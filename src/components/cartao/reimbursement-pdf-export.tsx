@@ -14,7 +14,11 @@ import {
   getSelfTransactions,
   resolveMonthComparison,
 } from "@/lib/transactions/summary";
-import { generateSpendingReportPdf } from "@/lib/reports/reimbursement-pdf";
+import { listPurchases } from "@/lib/actions/purchases";
+import {
+  generateSpendingReportPdf,
+  type ReportPurchaseDetail,
+} from "@/lib/reports/reimbursement-pdf";
 import {
   MonthCategoryComparisonSection,
   type ComparisonScopeValue,
@@ -110,7 +114,28 @@ export function ReimbursementPdfExport({
     };
   }
 
-  function handleExport() {
+  async function purchaseDetailsFor(transactionIds: string[]): Promise<Map<string, ReportPurchaseDetail>> {
+    const purchases = await listPurchases();
+    const wanted = new Set(transactionIds);
+    const details = new Map<string, ReportPurchaseDetail>();
+    for (const purchase of purchases) {
+      if (!wanted.has(purchase.transaction_id) || !(purchase.items ?? []).length) continue;
+      details.set(purchase.transaction_id, {
+        storeName: purchase.store?.name ?? "Loja",
+        items: (purchase.items ?? []).map((item) => ({
+          name: item.name,
+          brand: item.brand,
+          quantity: item.quantity,
+          unit: item.unit,
+          unitPriceCents: item.unit_price_cents,
+          totalPriceCents: item.total_price_cents,
+        })),
+      });
+    }
+    return details;
+  }
+
+  async function handleExport(detailed = false) {
     const monthLabel = formatMonthLabel(monthFilter);
     const monthComparisonPdf = buildMonthComparisonPdf();
 
@@ -123,21 +148,26 @@ export function ReimbursementPdfExport({
       }
 
       try {
+        const lineItems = selfTransactions.map((item) => ({
+          transaction: item.transaction,
+          amountCents: item.selfCents,
+        }));
+        const purchaseDetails = detailed
+          ? await purchaseDetailsFor(lineItems.map((item) => item.transaction.id))
+          : undefined;
         generateSpendingReportPdf({
           recipientName: "Eu",
-          reportTitle: "Relatório de Gastos",
+          reportTitle: detailed ? "Relatório detalhado de gastos" : "Relatório de Gastos",
           totalLabel: "Total gasto (só eu)",
           amountColumnLabel: "Meu gasto",
           monthLabel,
-          lineItems: selfTransactions.map((item) => ({
-            transaction: item.transaction,
-            amountCents: item.selfCents,
-          })),
+          lineItems,
           categoryBreakdown: computeSelfByCategory(selfTransactions),
-          filePrefix: "gastos-eu",
+          filePrefix: detailed ? "gastos-detalhado" : "gastos-eu",
+          purchaseDetails,
           monthComparison: monthComparisonPdf,
         });
-        toast.success("PDF gerado");
+        toast.success(detailed && purchaseDetails?.size === 0 ? "PDF gerado, sem compras detalhadas neste filtro" : "PDF gerado");
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Erro ao gerar PDF");
       }
@@ -160,21 +190,26 @@ export function ReimbursementPdfExport({
     }
 
     try {
+      const lineItems = owedTransactions.map((item) => ({
+        transaction: item.transaction,
+        amountCents: item.owedCents,
+      }));
+      const purchaseDetails = detailed
+        ? await purchaseDetailsFor(lineItems.map((item) => item.transaction.id))
+        : undefined;
       generateSpendingReportPdf({
         recipientName: selectedPerson.name,
-        reportTitle: "Relatório de Gastos",
+        reportTitle: detailed ? "Relatório detalhado de gastos" : "Relatório de Gastos",
         totalLabel: "Total a pagar",
         amountColumnLabel: "A pagar",
         monthLabel,
-        lineItems: owedTransactions.map((item) => ({
-          transaction: item.transaction,
-          amountCents: item.owedCents,
-        })),
+        lineItems,
         categoryBreakdown: computeOwedByCategory(owedTransactions),
-        filePrefix: "reembolso",
+        filePrefix: detailed ? "reembolso-detalhado" : "reembolso",
+        purchaseDetails,
         monthComparison: monthComparisonPdf,
       });
-      toast.success("PDF gerado");
+      toast.success(detailed && purchaseDetails?.size === 0 ? "PDF gerado, sem compras detalhadas neste filtro" : "PDF gerado");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Erro ao gerar PDF");
     }
@@ -190,7 +225,7 @@ export function ReimbursementPdfExport({
         <CardHeader>
           <CardTitle>Exportar relatório (PDF)</CardTitle>
           <p className="text-sm text-muted-foreground">
-            Gera um relatório com transações, totais por categoria, comparação com a fatura anterior e gráfico — para cobrança ou para ver seus gastos.
+            O PDF lista os lançamentos. O relatório detalhado aninha, embaixo de cada compra, a loja e os itens com quantidade e valor.
           </p>
         </CardHeader>
         <CardContent className="flex flex-wrap items-end gap-4">
@@ -217,9 +252,13 @@ export function ReimbursementPdfExport({
               </SelectContent>
             </Select>
           </div>
-          <Button onClick={handleExport} variant="outline">
+          <Button onClick={() => void handleExport(false)} variant="outline">
             <FileDown className="mr-2 h-4 w-4" />
             Baixar PDF
+          </Button>
+          <Button onClick={() => void handleExport(true)} variant="outline">
+            <FileDown className="mr-2 h-4 w-4" />
+            Baixar relatório detalhado
           </Button>
         </CardContent>
       </Card>

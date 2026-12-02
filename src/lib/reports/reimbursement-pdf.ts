@@ -11,9 +11,41 @@ export interface ReportLineItem {
   amountCents: number;
 }
 
+export interface ReportPurchaseItem {
+  name: string;
+  brand: string | null;
+  quantity: number;
+  unit: string;
+  unitPriceCents: number;
+  totalPriceCents: number;
+}
+
+export interface ReportPurchaseDetail {
+  storeName: string;
+  items: ReportPurchaseItem[];
+}
+
 function formatDateBr(date: string): string {
   const [year, month, day] = date.split("-");
   return `${day}/${month}/${year}`;
+}
+
+function formatQuantity(quantity: number): string {
+  if (Number.isInteger(quantity)) return String(quantity);
+  return quantity.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+}
+
+function itemLabel(item: ReportPurchaseItem): string {
+  const brand = item.brand?.trim();
+  const name = brand ? `${item.name} · ${brand}` : item.name;
+  return `${name} · ${formatQuantity(item.quantity)} ${item.unit}`;
+}
+
+type DetailRowKind = "tx" | "store" | "item" | "sum";
+
+interface DetailRow {
+  kind: DetailRowKind;
+  cells: string[];
 }
 
 function groupByCategory(
@@ -65,6 +97,7 @@ export function generateSpendingReportPdf(params: {
   lineItems: ReportLineItem[];
   categoryBreakdown: CategorySpending[];
   filePrefix: string;
+  purchaseDetails?: Map<string, ReportPurchaseDetail>;
   monthComparison?: {
     previousMonthLabel: string;
     currentMonthLabel: string;
@@ -80,6 +113,7 @@ export function generateSpendingReportPdf(params: {
     lineItems,
     categoryBreakdown,
     filePrefix,
+    purchaseDetails,
     monthComparison,
   } = params;
 
@@ -102,9 +136,16 @@ export function generateSpendingReportPdf(params: {
   doc.text(`Período: ${monthLabel}`, 14, y);
   y += 6;
   doc.text(`${totalLabel}: ${formatCurrency(totalAmount)}`, 14, y);
-  y += 10;
+  y += 6;
+  if (purchaseDetails) {
+    doc.setFontSize(10);
+    doc.text("Compras com itens aparecem aninhadas abaixo do lançamento.", 14, y);
+    y += 4;
+  }
+  y += 6;
 
   doc.setFont("helvetica", "bold");
+  doc.setFontSize(11);
   doc.text("Gastos por categoria", 14, y);
   y += 4;
 
@@ -175,20 +216,89 @@ export function generateSpendingReportPdf(params: {
     doc.text(`${categoryName} — ${formatCurrency(categoryTotal)}`, 14, y);
     y += 2;
 
+    const detailRows: DetailRow[] | null = purchaseDetails
+      ? items.flatMap(({ transaction: tx, amountCents }) => {
+          const purchase = purchaseDetails.get(tx.id);
+          const parent: DetailRow = {
+            kind: "tx",
+            cells: [
+              formatDateBr(tx.transaction_date),
+              tx.description,
+              tx.account?.name ?? "-",
+              formatCurrency(tx.amount_cents),
+              formatCurrency(amountCents),
+            ],
+          };
+          if (!purchase || purchase.items.length === 0) return [parent];
+
+          const nested: DetailRow[] = [
+            {
+              kind: "store",
+              cells: ["", `Loja: ${purchase.storeName}`, "", "", ""],
+            },
+            ...purchase.items.map((item) => ({
+              kind: "item" as const,
+              cells: [
+                "",
+                itemLabel(item),
+                "",
+                formatCurrency(item.unitPriceCents),
+                formatCurrency(item.totalPriceCents),
+              ],
+            })),
+          ];
+          const itemsSum = purchase.items.reduce((sum, item) => sum + item.totalPriceCents, 0);
+          const closed = itemsSum === Math.abs(tx.amount_cents);
+          nested.push({
+            kind: "sum",
+            cells: [
+              "",
+              closed ? "Soma dos itens" : "Soma dos itens (não fechou)",
+              "",
+              "",
+              formatCurrency(itemsSum),
+            ],
+          });
+          return [parent, ...nested];
+        })
+      : null;
+
     autoTable(doc, {
       startY: y,
-      head: [["Data", "Descrição", "Conta", "Valor", amountColumnLabel]],
-      body: items.map(({ transaction: tx, amountCents }) => [
-        formatDateBr(tx.transaction_date),
-        tx.description,
-        tx.account?.name ?? "-",
-        formatCurrency(tx.amount_cents),
-        formatCurrency(amountCents),
-      ]),
+      head: [["Data", "Descrição", "Conta", purchaseDetails ? "Valor / un." : "Valor", amountColumnLabel]],
+      body: detailRows
+        ? detailRows.map((row) => row.cells)
+        : items.map(({ transaction: tx, amountCents }) => [
+            formatDateBr(tx.transaction_date),
+            tx.description,
+            tx.account?.name ?? "-",
+            formatCurrency(tx.amount_cents),
+            formatCurrency(amountCents),
+          ]),
       theme: "striped",
       headStyles: { fillColor: [71, 85, 105] },
       styles: { fontSize: 8, cellPadding: 2 },
       margin: { left: 14, right: 14 },
+      didParseCell(data) {
+        if (!detailRows || data.section !== "body") return;
+        const row = detailRows[data.row.index];
+        if (!row) return;
+        if (row.kind === "tx") {
+          data.cell.styles.fontStyle = "bold";
+          data.cell.styles.fillColor = [241, 245, 249];
+        }
+        if (row.kind === "store") {
+          data.cell.styles.fontStyle = "italic";
+          data.cell.styles.textColor = [71, 85, 105];
+        }
+        if (row.kind === "item" && data.column.index === 1) {
+          data.cell.styles.cellPadding = { left: 8, top: 1.5, right: 2, bottom: 1.5 };
+        }
+        if (row.kind === "sum") {
+          data.cell.styles.fontStyle = "italic";
+          data.cell.styles.fillColor = [248, 250, 252];
+        }
+      },
     });
 
     y = getFinalY(doc, y) + 8;
