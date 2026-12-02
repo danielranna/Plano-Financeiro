@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveScope } from "@/lib/scope";
 import {
@@ -314,7 +315,8 @@ export async function applySavedRulesToUncategorized() {
   }
 
   if (updated) {
-    revalidatePath("/cartao/transacoes");
-    revalidatePath("/");
+    after(() => {
+      revalidatePath("/");
+    });
   }
 }

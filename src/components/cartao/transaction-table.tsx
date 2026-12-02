@@ -50,6 +50,7 @@ export function TransactionTable({
   cards,
   people,
   detailedTransactionIds,
+  closedTransactionIds,
 }: {
   transactions: Transaction[];
   categories: Category[];
@@ -57,6 +58,7 @@ export function TransactionTable({
   cards: CreditCard[];
   people: Person[];
   detailedTransactionIds: string[];
+  closedTransactionIds: string[];
 }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [splitDialogOpen, setSplitDialogOpen] = useState(false);
@@ -72,6 +74,7 @@ export function TransactionTable({
   const [originFilter, setOriginFilter] = useState("all");
   const [pending, startTransition] = useTransition();
   const detailed = useMemo(() => new Set(detailedTransactionIds), [detailedTransactionIds]);
+  const closed = useMemo(() => new Set(closedTransactionIds), [closedTransactionIds]);
 
   const months = useMemo(() => {
     const set = new Set(
@@ -364,11 +367,14 @@ export function TransactionTable({
                     {formatCurrency(tx.amount_cents)}
                   </TableCell>
                   <TableCell>
-                    <Button variant="outline" size="sm" asChild>
-                      <Link href={`/compras/${tx.id}`}>
-                        {detailed.has(tx.id) ? "Ver itens" : "Detalhar"}
-                      </Link>
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      {closed.has(tx.id) ? <Badge variant="success">detalhado</Badge> : null}
+                      <Button variant="outline" size="sm" asChild>
+                        <Link href={`/compras/${tx.id}`}>
+                          {detailed.has(tx.id) ? "Ver itens" : "Detalhar"}
+                        </Link>
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}

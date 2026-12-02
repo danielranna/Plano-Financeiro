@@ -3,19 +3,19 @@ import { getAccounts } from "@/lib/actions/accounts";
 import { getAllCards } from "@/lib/actions/cards";
 import { getPeople } from "@/lib/actions/people";
 import { getCategories } from "@/lib/actions/categories";
-import { listDetailedTransactionIds } from "@/lib/actions/purchases";
+import { listPurchaseMarks } from "@/lib/actions/purchases";
 import { applySavedRulesToUncategorized, getTransactions } from "@/lib/actions/transactions";
 
 export default async function TransactionsPage() {
   await applySavedRulesToUncategorized();
 
-  const [transactions, categories, accounts, cards, people, detailedTransactionIds] = await Promise.all([
+  const [transactions, categories, accounts, cards, people, purchaseMarks] = await Promise.all([
     getTransactions(),
     getCategories(),
     getAccounts(),
     getAllCards(),
     getPeople(),
-    listDetailedTransactionIds(),
+    listPurchaseMarks(),
   ]);
 
   return (
@@ -32,7 +32,8 @@ export default async function TransactionsPage() {
         accounts={accounts}
         cards={cards}
         people={people}
-        detailedTransactionIds={detailedTransactionIds}
+        detailedTransactionIds={purchaseMarks.detailedIds}
+        closedTransactionIds={purchaseMarks.closedIds}
       />
     </div>
   );

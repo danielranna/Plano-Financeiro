@@ -6,7 +6,7 @@ import { getActiveScope } from "@/lib/scope";
 import { getProfile } from "@/lib/actions/profile";
 import { classifyTransactions } from "@/lib/actions/transactions";
 import { ITEM_UNITS } from "@/lib/purchases/catalog";
-import { compareKey, lineTotalCents } from "@/lib/purchases/prices";
+import { compareKey, itemsTotalCents, lineTotalCents, statementDifferenceCents } from "@/lib/purchases/prices";
 import type { Purchase, PurchaseDraftItem, Store } from "@/types/database";
 
 const PURCHASE_SELECT =
@@ -92,13 +92,18 @@ export async function listPurchases(): Promise<Purchase[]> {
   return (data ?? []).map((row) => normalizePurchase(row as Purchase));
 }
 
-export async function listDetailedTransactionIds(): Promise<string[]> {
+export async function listPurchaseMarks(): Promise<{
+  detailedIds: string[];
+  closedIds: string[];
+}> {
   const supabase = await createClient();
   const profile = await getProfile();
-  if (!profile) return [];
+  if (!profile) return { detailedIds: [], closedIds: [] };
 
   const { scope, householdId } = getActiveScope(profile);
-  let query = supabase.from("purchases").select("transaction_id");
+  let query = supabase
+    .from("purchases")
+    .select("transaction_id, items:purchase_items(total_price_cents), transaction:transactions(amount_cents)");
   if (scope === "household" && householdId) {
     query = query.eq("scope", "household").eq("household_id", householdId);
   } else {
@@ -106,10 +111,29 @@ export async function listDetailedTransactionIds(): Promise<string[]> {
   }
   const { data, error } = await query;
   if (error) {
-    if (missingPurchaseTable(error)) return [];
+    if (missingPurchaseTable(error)) return { detailedIds: [], closedIds: [] };
     throw new Error(error.message);
   }
-  return (data ?? []).map((row) => row.transaction_id as string);
+
+  const detailedIds: string[] = [];
+  const closedIds: string[] = [];
+  for (const row of data ?? []) {
+    const transactionId = row.transaction_id as string;
+    detailedIds.push(transactionId);
+    const itemRows = (row.items ?? []) as Array<{ total_price_cents: number | string }>;
+    const summed = itemsTotalCents(
+      itemRows.map((item) => ({ totalPriceCents: Number(item.total_price_cents) }))
+    );
+    const transaction = row.transaction as { amount_cents?: number } | { amount_cents?: number }[] | null;
+    const amountCents = Array.isArray(transaction)
+      ? transaction[0]?.amount_cents ?? 0
+      : transaction?.amount_cents ?? 0;
+    if (itemRows.length > 0 && statementDifferenceCents(amountCents, summed) === 0) {
+      closedIds.push(transactionId);
+    }
+  }
+
+  return { detailedIds, closedIds };
 }
 
 export async function getPurchaseByTransaction(transactionId: string): Promise<Purchase | null> {
