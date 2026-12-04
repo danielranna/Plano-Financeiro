@@ -2,7 +2,10 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
+import { DetailKindDialog } from "@/components/cartao/detail-kind-dialog";
+import { ManualTransactionDialog } from "@/components/cartao/manual-transaction-dialog";
 import { classifyTransactions } from "@/lib/actions/transactions";
 import { SplitDialog } from "@/components/cartao/split-dialog";
 import { TransactionSummary } from "@/components/cartao/transaction-summary";
@@ -65,6 +68,8 @@ export function TransactionTable({
   initialDetailFilter?: "all" | "open" | "closed";
 }) {
   const [selected, setSelected] = useState<string[]>([]);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [detailTx, setDetailTx] = useState<Transaction | null>(null);
   const [splitDialogOpen, setSplitDialogOpen] = useState(false);
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
   const [remember, setRemember] = useState(true);
@@ -125,6 +130,12 @@ export function TransactionTable({
     closed,
   ]);
 
+  const detailMonthTransactions = useMemo(() => {
+    if (!detailTx) return [];
+    const month = getTransactionReferenceMonth(detailTx);
+    return transactions.filter((tx) => getTransactionReferenceMonth(tx) === month);
+  }, [detailTx, transactions]);
+
   const spendingByCategory = useMemo(
     () => computeSpendingByCategory(filtered),
     [filtered]
@@ -161,6 +172,32 @@ export function TransactionTable({
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          Se o gasto foi em outra conta e não entrou no extrato, crie o lançamento e anexe a NFC-e.
+        </p>
+        <Button type="button" onClick={() => setManualOpen(true)}>
+          <Plus className="h-4 w-4" />
+          Novo lançamento
+        </Button>
+      </div>
+      <ManualTransactionDialog
+        open={manualOpen}
+        onOpenChange={setManualOpen}
+        accounts={accounts}
+        cards={cards}
+        categories={categories}
+        people={people}
+      />
+      <DetailKindDialog
+        open={Boolean(detailTx)}
+        onOpenChange={(open) => {
+          if (!open) setDetailTx(null);
+        }}
+        transaction={detailTx}
+        monthTransactions={detailMonthTransactions}
+        hasPurchaseDetail={detailTx ? detailed.has(detailTx.id) : false}
+      />
       <Card>
         <CardHeader>
           <CardTitle>Filtros</CardTitle>
@@ -329,7 +366,7 @@ export function TransactionTable({
                 <TableHead>Reembolso</TableHead>
                 <TableHead>Parcela</TableHead>
                 <TableHead className="text-right">Valor</TableHead>
-                <TableHead>Compra</TableHead>
+                <TableHead>Detalhe</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -389,12 +426,16 @@ export function TransactionTable({
                     {formatCurrency(tx.amount_cents)}
                   </TableCell>
                   <TableCell>
-                    <div className="flex items-center gap-2">
-                      {closed.has(tx.id) ? <Badge variant="success">detalhado</Badge> : null}
-                      <Button variant="outline" size="sm" asChild>
-                        <Link href={`/compras/${tx.id}`}>
-                          {detailed.has(tx.id) ? "Ver itens" : "Detalhar"}
-                        </Link>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {tx.fixed_entry ? <Badge variant="secondary">{tx.fixed_entry.label}</Badge> : null}
+                      {closed.has(tx.id) && !tx.fixed_entry_id ? <Badge variant="success">detalhado</Badge> : null}
+                      {detailed.has(tx.id) && !tx.fixed_entry_id ? (
+                        <Button variant="outline" size="sm" asChild>
+                          <Link href={`/compras/${tx.id}`}>Ver itens</Link>
+                        </Button>
+                      ) : null}
+                      <Button variant="outline" size="sm" onClick={() => setDetailTx(tx)}>
+                        {tx.fixed_entry_id ? "Fixo" : detailed.has(tx.id) ? "Tipo" : "Detalhar"}
                       </Button>
                     </div>
                   </TableCell>

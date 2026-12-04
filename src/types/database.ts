@@ -149,7 +149,9 @@ export interface Transaction {
   is_iof: boolean;
   auto_categorized: boolean;
   dedup_hash: string;
+  fixed_entry_id?: string | null;
   created_at: string;
+  fixed_entry?: { id: string; label: string; amount_cents: number | null } | null;
   category?: Category | null;
   account?: Account | null;
   card?: Card | null;
@@ -378,6 +380,7 @@ export interface Purchase {
   store_id: string;
   purchased_at: string;
   notes: string | null;
+  discount_cents: number;
   created_at: string;
   store?: Store | null;
   items?: PurchaseItem[];

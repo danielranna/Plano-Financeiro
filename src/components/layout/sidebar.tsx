@@ -9,12 +9,15 @@ import {
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
+  Landmark,
   Package,
   Scale,
+  ScrollText,
   Settings,
   ShoppingCart,
   Wallet,
 } from "lucide-react";
+import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { signOut } from "@/lib/actions/auth";
@@ -25,9 +28,11 @@ const links = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/cartao/importar", label: "Importar", icon: Upload },
   { href: "/cartao/transacoes", label: "Transações", icon: Wallet },
+  { href: "/fixos", label: "Custos fixos", icon: Landmark },
   { href: "/compras", label: "Compras", icon: ShoppingCart },
   { href: "/produtos", label: "Produtos", icon: Package },
   { href: "/precos", label: "Preços", icon: Scale },
+  { href: "/relatorio", label: "Relatório", icon: ScrollText },
   { href: "/planejamento", label: "Planejamento", icon: Wallet },
   { href: "/configuracoes", label: "Configurações", icon: Settings },
 ];
@@ -60,20 +65,16 @@ export function Sidebar({ userEmail }: { userEmail: string }) {
     >
       <div
         className={cn(
-          "flex items-center border-b border-sidebar-border",
-          collapsed ? "justify-center px-2 py-4" : "justify-between gap-2 p-4"
+          "flex border-b border-sidebar-border",
+          collapsed ? "flex-col items-center gap-2 px-2 py-3" : "items-start justify-between gap-2 p-4"
         )}
       >
+      <div className={cn("min-w-0", collapsed ? "" : "flex-1")}>
+        <Logo compact={collapsed} tone="light" />
         {!collapsed ? (
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-lg font-bold text-white">Plano Financeiro</h1>
-            <p className="mt-1 truncate text-xs text-sidebar-foreground/70">{userEmail}</p>
-          </div>
-        ) : (
-          <span className="text-sm font-bold text-white" title="Plano Financeiro">
-            PF
-          </span>
-        )}
+          <p className="mt-1 truncate pl-10 text-xs text-sidebar-foreground/70">{userEmail}</p>
+        ) : null}
+      </div>
         <Button
           type="button"
           variant="ghost"

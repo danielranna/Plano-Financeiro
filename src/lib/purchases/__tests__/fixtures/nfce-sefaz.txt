@@ -1,0 +1,185 @@
+
+
+Governo do Estado de Goiás
+Secretaria da Economia
+Chave de Acesso:5226 1206 0572 2303 4408 6501 2000 3975 7511 2056 0582Número NF-e:397575
+Data de Emissão:03/12/2026 19:03:28-03:00
+Dados da NF-e
+Modelo
+65
+Série
+12
+Número
+397575
+Data de Emissão
+03/12/2026 19:03:28-03:00
+Data Saída/EntradaValor T   otal da Nota Fiscal  
+531,41
+Emitente
+CNPJ
+06.057.223/0344-08
+Nome / Razão Social
+SENDAS DISTRIBUIDORA S/A
+Inscrição Estadual
+106891189
+UF
+GO
+Emissão
+Processo
+0 - com aplicativo do Contribuinte
+Versão do Processo
+1
+Tipo de Emissão
+1 - Normal
+Finalidade
+1 - Normal
+Natureza da Operação
+VENDA
+Tipo da Operação
+1 - Saída
+Forma de PagamentoDigest Value da NF-e
+mN8//EAiKWLCYZa1SwNuqjIkxOU=
+Situação Atual: AUTORIZADA (Ambiente de autorização: produção)
+Eventos da NF-eProtocoloData AutorizaçãoData Inclusão BD
+Autorização de Uso15226124653868703/12/2026 19:03:30-03:00
+Dados do Emitente
+Nome / Razão Social
+SENDAS DISTRIBUIDORA S/A
+Nome Fantasia
+Loja 105 - Goiania T9
+CNPJ
+06.057.223/0344-08
+Endereço
+Av Milao S/N, QD 50/51,  0 
+Bairro / Distrito
+Jardim Europa
+CEP
+74325-030
+Município
+5208707 - Goiania
+Telefone
+UF
+GO
+País
+1058 - BRASIL
+Inscrição Estadual
+106891189
+Inscrição Estadual do Substituto Tributário
+Inscrição MunicipalMunicípio da Ocorrência do Fato Gerador do ICMS
+5208707
+CNAE FiscalCódigo de Regime Tributário
+3 - Regime Normal
+Dados do Destinatário
+Nome / Razão Social
+CNPJ/CPF/Id. EstrangeiroEndereço
+ 
+Bairro / DistritoCEP
+MunicípioTelefone
+UFPaís
+Indicador IEInscrição EstadualInscrição SUFRAMA
+IME-mail
+Dados dos Produtos e Serviços
+Num.DescriçãoQtd.Unidade ComercialValor(R$)
+1QJ MUSS CENAGGIO FT0,2040Kg8,32
+2QJ MUSS CENAGGIO FT0,2060Kg8,40
+3ARR CRISTAL 5kg1,0000PC27,90
+4MAIONES HEINZ 2X400G1,0000Un31,29
+5MARG QUALY 500G C/S1,0000Pt6,99
+
+6AZ GALLO VD 500ML1,0000Pt30,69
+7AZULIM 500ML ORIG1,0000Un3,65
+8AZULIM 500ML ORIG1,0000Un3,65
+9MANT PIRAC 500G C/S1,0000PC19,90
+10OL SJ LIZA PET 900ML1,0000Un7,59
+11AC CRIST IMPERIA 2kg1,0000PC5,79
+12FEIJ PTO CRISTAL 1kg2,0000PC21,78
+13FEIJ CAR CRISTAL 1kg2,0000PC22,58
+14CIF CREM 450ML BCO1,0000Un20,90
+15CAFE M FINO 500G E F2,0000Un59,80
+16OD NEW FRESH 10G LAV1,0000Un9,29
+17UVA VERMELH S/S 500G1,0000Un4,99
+18LTE INT PIRAC 1L C/T1,0000Un4,99
+19DET YPE 500ML COCO1,0000Un2,99
+20CHOC CHOKITO 32G LEI1,0000Un4,19
+21CH CARIBE 28G1,0000Un3,69
+22OL SJ LIZA PET 900ML5,0000Un37,95
+23LTE INT PIRAC 1L C/T5,0000Un24,95
+24DET YPE 500ML LIMAO2,0000Un5,98
+25DET YPE 500ML MACA2,0000Un5,98
+26DET YPE 500ML COCO1,0000Un2,99
+27LR OMO 2,2kg TAM FAM1,0000Un23,79
+28LR OMO 2,2kg TAM FAM1,0000Un23,79
+29AGUA SANIT ZUPP 5LT2,0000Un29,30
+30MEL SOL 1kg SILVESTR1,0000Un44,90
+31OVO VERM GD 30UN1,0000Un19,89
+32BANANA NANICA kg1,4950Kg4,32
+Totais
+ICMS
+Base de Cálculo ICMS
+502,21
+Valor do ICMS
+63,81
+Valor do ICMS Desonerado
+0,03
+Valor Total do FCP
+0,00
+Valor Total ICMS FCPValor Total ICMS Interestadual UF
+Destino
+Valor Total ICMS Interestadual UF
+Rem.
+Base de Cálculo ICMS ST
+0,00
+Valor ICMS Substituição
+0,00
+Valor Total do FCP retido por ST
+0,00
+Valor Total do FCP retido
+anteriormente por ST
+0,00
+Valor Total dos Produtos
+533,21
+Valor do Frete
+0,00
+Valor do Seguro
+0,00
+Valor Total dos Descontos
+1,80
+Valor Total do II
+0,00
+Valor Total do IPI
+0,00
+Valor Total do IPI Devolvido
+0,00
+Valor do PIS
+3,41
+Valor da COFINS
+15,75
+Outras Despesas Acessórias
+0,00
+Valor Total da NFe
+531,41
+Valor Aproximado dos Tributos
+40,90
+Dados do Transporte
+Modalidade do Frete
+9 - Sem Ocorrência de Transporte
+Formas de Pagamento
+Ind. Forma de Pagamento.Meio de PagamentoValor do Pagamento
+0 - Pagamento à Vista17531,41
+Informações Adicionais
+XSLT: v4.0.4
+Formato de Impressão DANFE
+4 - DANFE NFC-e
+Informações Suplementares
+QR-Code
+https://nfeweb.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe?p=52261206057223034408650120003975751120560582|3|1
+URL NFC-e
+www.sefaz.go.gov.br/nfce/consulta
+
+Dados de Nota Fiscal Avulsa
+CNPJ
+Repartição Fiscal do EmitenteMatrícula do Funcionário
+Nome do FuncionárioFone / Fax
+UFNúmero do Documento Arrecadação
+Valor Total do Documento ArrecadaçãoData de Emissão do Documento Arrecadação
+Data do Pagamento do Documento Arrecadação

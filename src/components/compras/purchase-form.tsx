@@ -4,11 +4,12 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { parseReceiptPdf } from "@/lib/actions/receipts";
 import { deletePurchaseDetail, savePurchaseDetail } from "@/lib/actions/purchases";
 import { ITEM_UNITS, suggestStoreName } from "@/lib/purchases/catalog";
-import { lineTotalCents, statementDifferenceCents } from "@/lib/purchases/prices";
-import { parseReceiptMarkdown } from "@/lib/purchases/receipt";
-import type { PurchaseFormItem, PurchaseFormValue } from "@/lib/purchases/form";
+import { lineTotalCents, settledItemsCents, statementDifferenceCents } from "@/lib/purchases/prices";
+import { parseReceiptMarkdown, type ParsedReceipt } from "@/lib/purchases/receipt";
+import { formatQuantityInput, type PurchaseFormItem, type PurchaseFormValue } from "@/lib/purchases/form";
 import { centsToMoneyInput, formatCurrency, parseMoneyInputToCents } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -69,6 +70,7 @@ export function PurchaseForm({
   products,
   baskets,
   existing,
+  initialDiscountCents = 0,
 }: {
   transaction: PurchaseFormTransaction;
   initial: PurchaseFormValue | null;
@@ -77,6 +79,7 @@ export function PurchaseForm({
   products: KnownProduct[];
   baskets: StoreBasket[];
   existing: boolean;
+  initialDiscountCents?: number;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -88,6 +91,10 @@ export function PurchaseForm({
   const [purchasedAt, setPurchasedAt] = useState(initial?.purchasedAt || transaction.transactionDate.slice(0, 10));
   const [notes, setNotes] = useState(initial?.notes || "");
   const [receiptText, setReceiptText] = useState("");
+  const [discountText, setDiscountText] = useState(
+    initialDiscountCents > 0 ? centsToMoneyInput(initialDiscountCents) : ""
+  );
+  const [parsingReceipt, setParsingReceipt] = useState(false);
   const [items, setItems] = useState<PurchaseFormItem[]>(
     initial?.items.length ? initial.items : [emptyItem(transaction.categoryId ?? "")]
   );
@@ -103,12 +110,18 @@ export function PurchaseForm({
       return total;
     });
     const itemsCents = rows.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+    const discountCents = discountText.trim() ? parseMoneyInputToCents(discountText) : 0;
     return {
       rows,
       itemsCents,
-      difference: statementDifferenceCents(transaction.amountCents, itemsCents),
+      discountCents,
+      netCents: settledItemsCents(itemsCents, discountCents),
+      difference: statementDifferenceCents(
+        transaction.amountCents,
+        settledItemsCents(itemsCents, discountCents)
+      ),
     };
-  }, [items, transaction.amountCents]);
+  }, [items, discountText, transaction.amountCents]);
 
   function updateItem(key: string, patch: Partial<PurchaseFormItem>) {
     setItems((current) => current.map((item) => (item.key === key ? { ...item, ...patch } : item)));
@@ -133,11 +146,7 @@ export function PurchaseForm({
     });
   }
 
-  function readReceipt() {
-    const parsed = parseReceiptMarkdown(
-      receiptText,
-      products.map((product) => ({ name: product.name, brands: product.brands }))
-    );
+  function applyParsed(parsed: ParsedReceipt) {
     if (parsed.lines.length === 0) {
       toast.error(parsed.warnings[0] ?? "Não achei itens nessa nota");
       return;
@@ -145,13 +154,17 @@ export function PurchaseForm({
     const hasItems = items.some((item) => item.name.trim());
     if (hasItems && !window.confirm("Substituir os itens atuais pelos da nota?")) return;
     if (parsed.purchasedAt) setPurchasedAt(parsed.purchasedAt);
+    if (parsed.storeName) setStoreName(parsed.storeName);
+    if (parsed.city) setCity(parsed.city);
+    if (parsed.note) setNotes((current) => (current.trim() ? current : parsed.note ?? ""));
+    setDiscountText(parsed.discountCents ? centsToMoneyInput(parsed.discountCents) : "");
     setItems(
       parsed.lines.map((line) => ({
         key: crypto.randomUUID(),
         name: line.productName,
         brand: line.brand,
         categorySlug: categoryId,
-        quantity: String(line.quantity).replace(".", ","),
+        quantity: formatQuantityInput(line.quantity),
         unit: line.unit,
         unitPrice: centsToMoneyInput(line.unitPriceCents),
         receiptNote: line.note,
@@ -166,6 +179,32 @@ export function PurchaseForm({
         : `${parsed.lines.length} itens lidos.`
     );
     if (warning) toast.warning(warning);
+  }
+
+  function readReceipt() {
+    applyParsed(
+      parseReceiptMarkdown(
+        receiptText,
+        products.map((product) => ({ name: product.name, brands: product.brands }))
+      )
+    );
+  }
+
+  function readReceiptFile(file: File) {
+    const pdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    if (!pdf) {
+      void file.text().then(setReceiptText);
+      return;
+    }
+    setParsingReceipt(true);
+    const form = new FormData();
+    form.set("file", file);
+    void parseReceiptPdf(form)
+      .then(applyParsed)
+      .catch((error: unknown) => {
+        toast.error(error instanceof Error ? error.message : "Não consegui ler o PDF");
+      })
+      .finally(() => setParsingReceipt(false));
   }
 
   function copyBasket() {
@@ -211,6 +250,7 @@ export function PurchaseForm({
           city,
           purchasedAt,
           notes,
+          discountCents: totals.discountCents,
           items: draft,
         });
         toast.success("Compra detalhada");
@@ -332,7 +372,17 @@ export function PurchaseForm({
                 Copiar última compra
               </Button>
             ) : null}
-            <span>Soma {formatCurrency(totals.itemsCents)}</span>
+            <span>Soma {formatCurrency(totals.netCents)}</span>
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              Desconto
+              <Input
+                className="h-8 w-24"
+                inputMode="decimal"
+                placeholder="0,00"
+                value={discountText}
+                onChange={(event) => setDiscountText(event.target.value)}
+              />
+            </label>
             {totals.difference === 0 ? (
               <Badge variant="success">fecha com o extrato</Badge>
             ) : (
@@ -344,34 +394,36 @@ export function PurchaseForm({
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="space-y-2 rounded-lg border border-dashed p-3">
-            <Label htmlFor="receipt-md">Nota fiscal em markdown</Label>
+            <Label htmlFor="receipt-md">Nota fiscal</Label>
             <textarea
               id="receipt-md"
               className="min-h-28 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
               value={receiptText}
               onChange={(event) => setReceiptText(event.target.value)}
-              placeholder="Cole aqui o markdown da NFC-e, com a tabela de itens."
+              placeholder="Cole o markdown da NFC-e ou envie o PDF da consulta na SEFAZ."
             />
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={readReceipt} disabled={!receiptText.trim()}>
+              <Button type="button" variant="outline" size="sm" onClick={readReceipt} disabled={!receiptText.trim() || parsingReceipt}>
                 Ler nota
               </Button>
               <label className="text-sm text-muted-foreground">
                 <input
                   type="file"
-                  accept=".md,.txt,text/markdown,text/plain"
+                  accept=".pdf,.md,.txt,application/pdf,text/markdown,text/plain"
                   className="mr-2 text-sm"
+                  disabled={parsingReceipt}
                   onChange={(event) => {
                     const file = event.target.files?.[0];
+                    event.target.value = "";
                     if (!file) return;
-                    void file.text().then(setReceiptText);
+                    readReceiptFile(file);
                   }}
                 />
-                ou escolha o arquivo
+                {parsingReceipt ? "lendo o PDF…" : "ou escolha o PDF ou o markdown"}
               </label>
             </div>
             <p className="text-xs text-muted-foreground">
-              O que a nota deixa claro vira produto e marca. O que vier cortado ou estranho fica marcado para você corrigir.
+              O PDF da consulta da NFC-e preenche loja, data, itens e desconto. O que vier cortado fica marcado para você corrigir.
             </p>
           </div>
           {items.map((item, index) => (

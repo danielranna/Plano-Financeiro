@@ -1,5 +1,10 @@
 import { centsToMoneyInput } from "@/lib/utils";
 
+export function formatQuantityInput(quantity: number): string {
+  const rounded = Math.round((quantity + Number.EPSILON) * 10000) / 10000;
+  return String(rounded).replace(".", ",");
+}
+
 export interface PurchaseFormItem {
   key: string;
   name: string;
@@ -45,7 +50,7 @@ export function purchaseFormValueFromPurchase(purchase: {
       name: item.name,
       brand: item.brand ?? "",
       categorySlug: item.category_slug,
-      quantity: String(item.quantity).replace(".", ","),
+      quantity: formatQuantityInput(item.quantity),
       unit: item.unit,
       unitPrice: centsToMoneyInput(item.unit_price_cents),
     })),

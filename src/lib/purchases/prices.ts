@@ -68,6 +68,10 @@ export function itemsTotalCents(items: Array<{ totalPriceCents: number }>): numb
   return items.reduce((sum, item) => sum + item.totalPriceCents, 0);
 }
 
+export function settledItemsCents(itemsCents: number, discountCents = 0): number {
+  return itemsCents - (discountCents > 0 ? discountCents : 0);
+}
+
 /** Positivo: itens acima do extrato. Zero: fechou. Negativo: itens abaixo. */
 export function statementDifferenceCents(statementCents: number, itemsCents: number): number {
   return itemsCents - Math.abs(statementCents);

@@ -6,11 +6,15 @@ import { getActiveScope } from "@/lib/scope";
 import { getProfile } from "@/lib/actions/profile";
 import { classifyTransactions } from "@/lib/actions/transactions";
 import { ITEM_UNITS } from "@/lib/purchases/catalog";
-import { compareKey, itemsTotalCents, lineTotalCents, statementDifferenceCents } from "@/lib/purchases/prices";
+import { compareKey, itemsTotalCents, lineTotalCents, settledItemsCents, statementDifferenceCents } from "@/lib/purchases/prices";
 import type { CatalogProduct, Purchase, PurchaseDraftItem, Store } from "@/types/database";
 
 const PURCHASE_SELECT =
   "*, store:stores(*), items:purchase_items(*), transaction:transactions(id, description, amount_cents, transaction_date, category:categories(name))";
+
+function missingDiscountColumn(error: { code?: string; message: string }) {
+  return error.code === "42703" || /discount_cents/i.test(error.message);
+}
 
 function missingPurchaseTable(error: { code?: string; message: string }) {
   return (
@@ -45,6 +49,7 @@ function normalizePurchase(row: Purchase): Purchase {
         total_price_cents: asNumber(item.total_price_cents),
       }))
       .sort((a, b) => a.position - b.position),
+    discount_cents: asNumber(row.discount_cents ?? 0),
   };
 }
 
@@ -152,28 +157,40 @@ export async function listPurchaseMarks(): Promise<{
   if (!profile) return { detailedIds: [], closedIds: [] };
 
   const { scope, householdId } = getActiveScope(profile);
-  let query = supabase
-    .from("purchases")
-    .select("transaction_id, items:purchase_items(total_price_cents), transaction:transactions(amount_cents)");
-  if (scope === "household" && householdId) {
-    query = query.eq("scope", "household").eq("household_id", householdId);
-  } else {
-    query = query.eq("scope", "personal").eq("user_id", profile.id);
+
+  function scoped<T extends string>(columns: T) {
+    let query = supabase.from("purchases").select(columns);
+    if (scope === "household" && householdId) {
+      query = query.eq("scope", "household").eq("household_id", householdId);
+    } else {
+      query = query.eq("scope", "personal").eq("user_id", profile.id);
+    }
+    return query;
   }
-  const { data, error } = await query;
-  if (error) {
-    if (missingPurchaseTable(error)) return { detailedIds: [], closedIds: [] };
-    throw new Error(error.message);
+
+  const withDiscount = await scoped(
+    "transaction_id, discount_cents, items:purchase_items(total_price_cents), transaction:transactions(amount_cents)"
+  );
+  const loaded =
+    withDiscount.error && missingDiscountColumn(withDiscount.error)
+      ? await scoped(
+          "transaction_id, items:purchase_items(total_price_cents), transaction:transactions(amount_cents)"
+        )
+      : withDiscount;
+  if (loaded.error) {
+    if (missingPurchaseTable(loaded.error)) return { detailedIds: [], closedIds: [] };
+    throw new Error(loaded.error.message);
   }
 
   const detailedIds: string[] = [];
   const closedIds: string[] = [];
-  for (const row of data ?? []) {
+  for (const row of loaded.data ?? []) {
     const transactionId = row.transaction_id as string;
     detailedIds.push(transactionId);
     const itemRows = (row.items ?? []) as Array<{ total_price_cents: number | string }>;
-    const summed = itemsTotalCents(
-      itemRows.map((item) => ({ totalPriceCents: Number(item.total_price_cents) }))
+    const summed = settledItemsCents(
+      itemsTotalCents(itemRows.map((item) => ({ totalPriceCents: Number(item.total_price_cents) }))),
+      Number("discount_cents" in row ? row.discount_cents ?? 0 : 0)
     );
     const transaction = row.transaction as { amount_cents?: number } | { amount_cents?: number }[] | null;
     const amountCents = Array.isArray(transaction)
@@ -457,6 +474,7 @@ export async function savePurchaseDetail(input: {
   city?: string;
   purchasedAt: string;
   notes?: string;
+  discountCents?: number;
   items: PurchaseDraftItem[];
 }) {
   const supabase = await createClient();
@@ -478,6 +496,10 @@ export async function savePurchaseDetail(input: {
     throw new Error("Preço inválido");
   }
 
+  const discountCents = Math.max(0, Math.round(input.discountCents ?? 0));
+  const itemsGross = items.reduce((sum, item) => sum + lineTotalCents(item.quantity, item.unitPriceCents), 0);
+  if (discountCents > itemsGross) throw new Error("O desconto é maior que a soma dos itens");
+
   const city = input.city?.trim() || null;
   const storeId = await findOrCreateStore({
     name: input.storeName,
@@ -487,17 +509,26 @@ export async function savePurchaseDetail(input: {
   const { scope, householdId } = getActiveScope(profile);
   const notes = input.notes?.trim() || null;
   const existing = await getPurchaseByTransaction(input.transactionId);
+  const purchaseValues = {
+    store_id: storeId,
+    purchased_at: input.purchasedAt,
+    notes,
+    discount_cents: discountCents,
+  };
 
   let purchaseId = existing?.id;
   if (existing) {
-    const { error } = await supabase
-      .from("purchases")
-      .update({
-        store_id: storeId,
-        purchased_at: input.purchasedAt,
-        notes,
-      })
-      .eq("id", existing.id);
+    let { error } = await supabase.from("purchases").update(purchaseValues).eq("id", existing.id);
+    if (error && missingDiscountColumn(error)) {
+      if (discountCents > 0) {
+        throw new Error("Rode a migration 015_purchase_discount.sql no Supabase para gravar o desconto da nota.");
+      }
+      const retry = await supabase
+        .from("purchases")
+        .update({ store_id: storeId, purchased_at: input.purchasedAt, notes })
+        .eq("id", existing.id);
+      error = retry.error;
+    }
     if (error) throw new Error(error.message);
 
     const { error: deleteError } = await supabase
@@ -506,25 +537,44 @@ export async function savePurchaseDetail(input: {
       .eq("purchase_id", existing.id);
     if (deleteError) throw new Error(deleteError.message);
   } else {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("purchases")
       .insert({
         user_id: profile.id,
         household_id: scope === "household" ? householdId : null,
         scope,
         transaction_id: input.transactionId,
-        store_id: storeId,
-        purchased_at: input.purchasedAt,
-        notes,
+        ...purchaseValues,
       })
       .select("id")
       .single();
+    if (error && missingDiscountColumn(error)) {
+      if (discountCents > 0) {
+        throw new Error("Rode a migration 015_purchase_discount.sql no Supabase para gravar o desconto da nota.");
+      }
+      const retry = await supabase
+        .from("purchases")
+        .insert({
+          user_id: profile.id,
+          household_id: scope === "household" ? householdId : null,
+          scope,
+          transaction_id: input.transactionId,
+          store_id: storeId,
+          purchased_at: input.purchasedAt,
+          notes,
+        })
+        .select("id")
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
     if (error) {
       if (missingPurchaseTable(error)) {
         throw new Error("Rode a migration 011_purchase_details.sql no Supabase");
       }
       throw new Error(error.message);
     }
+    if (!data) throw new Error("Não foi possível salvar a compra");
     purchaseId = data.id as string;
   }
 

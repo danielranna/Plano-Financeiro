@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PurchaseForm } from "@/components/compras/purchase-form";
+import { FixedTransactionNote } from "@/components/fixos/fixed-transaction-note";
+import { getFixedAssignment } from "@/lib/actions/fixed-costs";
 import { getCategories } from "@/lib/actions/categories";
 import { getPurchaseByTransaction, getTransactionForPurchase, listProducts, listPurchases, listStores } from "@/lib/actions/purchases";
 import { purchaseFormValueFromPurchase } from "@/lib/purchases/form";
@@ -12,9 +14,10 @@ export default async function PurchaseDetailPage({
   params: Promise<{ transactionId: string }>;
 }) {
   const { transactionId } = await params;
-  const [transaction, purchase, stores, categories, products, purchases] = await Promise.all([
+  const [transaction, purchase, fixedAssignment, stores, categories, products, purchases] = await Promise.all([
     getTransactionForPurchase(transactionId),
     getPurchaseByTransaction(transactionId),
+    getFixedAssignment(transactionId),
     listStores(),
     getCategories(),
     listProducts(),
@@ -22,6 +25,30 @@ export default async function PurchaseDetailPage({
   ]);
 
   if (!transaction) notFound();
+
+  if (fixedAssignment) {
+    const [year, month] = transaction.transactionDate.slice(0, 7).split("-").map(Number);
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold">{transaction.description}</h1>
+            <p className="text-muted-foreground">Este pagamento está ligado a um custo fixo.</p>
+          </div>
+          <Button variant="outline" asChild>
+            <Link href="/cartao/transacoes">Voltar às transações</Link>
+          </Button>
+        </div>
+        <FixedTransactionNote
+          transactionId={transaction.id}
+          amountCents={transaction.amountCents}
+          assignment={fixedAssignment}
+          year={year}
+          month={month}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -39,6 +66,7 @@ export default async function PurchaseDetailPage({
       <PurchaseForm
         transaction={transaction}
         existing={Boolean(purchase)}
+        initialDiscountCents={purchase?.discount_cents ?? 0}
         initial={purchase ? purchaseFormValueFromPurchase(purchase) : null}
         categories={categories.map((category) => ({ id: category.id, name: category.name }))}
         products={products.map((product) => ({

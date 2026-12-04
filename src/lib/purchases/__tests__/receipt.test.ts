@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parseReceiptMarkdown } from "@/lib/purchases/receipt";
+import { lineTotalCents } from "@/lib/purchases/prices";
+import { parseNfceText, parseReceiptMarkdown } from "@/lib/purchases/receipt";
 
 const sample = `
 | # | Código | Descrição | Qtd. | UN | VL. UN (R$) | VL. ITEM (R$) |
@@ -68,9 +69,63 @@ describe("nota fiscal", () => {
   });
 });
 
-describe("nota fiscal de exemplo", () => {
+describe("NFC-e da consulta SEFAZ", () => {
+  const text = readFileSync(new URL("./fixtures/nfce-sefaz.txt", import.meta.url), "utf8");
+  const parsed = parseNfceText(text);
+
+  it("lê loja, data, total pago e desconto", () => {
+    expect(parsed.storeName).toBe("Assaí");
+    expect(parsed.city).toBe("Goiânia");
+    expect(parsed.purchasedAt).toBe("2026-12-03");
+    expect(parsed.totalCents).toBe(53141);
+    expect(parsed.discountCents).toBe(180);
+    expect(parsed.note).toContain("PIX");
+    expect(parsed.note).toContain("Loja 105");
+  });
+
+  it("fecha a soma dos itens com o valor pago, já com o desconto", () => {
+    const itemsCents = parsed.lines.reduce(
+      (sum, line) => sum + lineTotalCents(line.quantity, line.unitPriceCents),
+      0
+    );
+    expect(itemsCents - (parsed.discountCents ?? 0)).toBe(parsed.totalCents);
+    expect(parsed.warnings).toEqual([]);
+  });
+
+  it("entende produto, marca, quantidade e junta a mesma linha", () => {
+    const arroz = parsed.lines.find((line) => line.raw.startsWith("ARR"));
+    expect(arroz?.productName).toBe("Arroz");
+    expect(arroz?.brand).toBe("Cristal");
+    expect(arroz?.unitPriceCents).toBe(2790);
+
+    const oleo = parsed.lines.find((line) => line.raw.includes("LIZA"));
+    expect(oleo?.productName).toBe("Óleo de soja");
+    expect(oleo?.brand).toBe("Liza");
+    expect(oleo?.quantity).toBe(6);
+
+    const queijo = parsed.lines.filter((line) => line.raw.includes("MUSS"));
+    expect(queijo.reduce((sum, line) => sum + line.quantity, 0)).toBeCloseTo(0.41, 2);
+
+    const leite = parsed.lines.find((line) => line.raw.includes("LTE"));
+    expect(leite?.productName).toBe("Leite integral");
+    expect(leite?.brand).toBe("Piracanjuba");
+    expect(leite?.status).toBe("entendeu");
+    expect(leite?.quantity).toBe(6);
+
+    const banana = parsed.lines.find((line) => line.raw.includes("BANANA"));
+    expect(banana?.productName).toBe("Banana nanica");
+    expect(banana?.unit).toBe("kg");
+    expect(banana?.quantity).toBeCloseTo(1.495, 3);
+
+    const feijao = parsed.lines.find((line) => line.raw.includes("FEIJ PTO"));
+    expect(feijao?.productName).toBe("Feijão preto");
+    expect(feijao?.brand).toBe("Cristal");
+    expect(feijao?.quantity).toBe(2);
+  });
+});
+
+describe.skipIf(!existsSync("C:/Users/Daniel Ranna/Desktop/nota_fiscal.md"))("nota fiscal de exemplo", () => {
   const path = "C:/Users/Daniel Ranna/Desktop/nota_fiscal.md";
-  if (!existsSync(path)) return;
 
   it("lê a nota completa e a data", () => {
     const parsed = parseReceiptMarkdown(readFileSync(path, "utf8"));

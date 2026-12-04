@@ -28,7 +28,7 @@ export default async function TransactionsPage({
       <div>
         <h1 className="text-2xl font-bold">Transações</h1>
         <p className="text-muted-foreground">
-          Classifique seus gastos, detalhe os itens de uma compra e crie regras para importações futuras.
+          Tudo que foi pago aparece aqui. No detalhe, compra variável vai para Compras e custo fixo vai para Custos fixos.
         </p>
       </div>
       <TransactionTable

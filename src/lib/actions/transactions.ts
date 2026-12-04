@@ -17,6 +17,31 @@ import {
   stableMerchantKeyFromNormalized,
 } from "@/lib/merchants/normalize";
 import { splitsFromRule } from "@/lib/splits/calculate";
+import type { Transaction } from "@/types/database";
+
+const TRANSACTION_SELECT =
+  "*, category:categories(*), account:accounts(*), card:cards(*), splits:transaction_splits(*, person:people(*)), fixed_entry:cash_flow_entries(id, label, amount_cents)";
+const TRANSACTION_SELECT_PLAIN =
+  "*, category:categories(*), account:accounts(*), card:cards(*), splits:transaction_splits(*, person:people(*))";
+
+function missingFixedLink(error: { code?: string; message: string }) {
+  return (
+    error.code === "42703" ||
+    error.code === "PGRST200" ||
+    /fixed_entry/i.test(error.message) ||
+    /cash_flow_entries/i.test(error.message)
+  );
+}
+
+function normalizeTransaction(row: Record<string, unknown>): Transaction {
+  const raw = row.fixed_entry as Transaction["fixed_entry"] | NonNullable<Transaction["fixed_entry"]>[] | null;
+  const fixed = Array.isArray(raw) ? raw[0] ?? null : raw ?? null;
+  return {
+    ...(row as unknown as Transaction),
+    fixed_entry_id: (row.fixed_entry_id as string | null | undefined) ?? null,
+    fixed_entry: fixed,
+  };
+}
 
 export async function getTransactions(filters?: {
   referenceMonth?: string;
@@ -29,40 +54,45 @@ export async function getTransactions(filters?: {
 
   const { scope, householdId } = getActiveScope(profile);
 
-  let query = supabase
-    .from("transactions")
-    .select("*, category:categories(*), account:accounts(*), card:cards(*), splits:transaction_splits(*, person:people(*))")
-    .eq("is_payment", false)
-    .order("transaction_date", { ascending: false });
+  function load(columns: string) {
+    let query = supabase
+      .from("transactions")
+      .select(columns)
+      .eq("is_payment", false)
+      .order("transaction_date", { ascending: false });
 
-  if (scope === "household" && householdId) {
-    query = query.eq("scope", "household").eq("household_id", householdId);
-  } else {
-    query = query.eq("scope", "personal").eq("user_id", profile.id);
+    if (scope === "household" && householdId) {
+      query = query.eq("scope", "household").eq("household_id", householdId);
+    } else {
+      query = query.eq("scope", "personal").eq("user_id", profile.id);
+    }
+
+    if (filters?.accountId) {
+      query = query.eq("account_id", filters.accountId);
+    }
+
+    if (filters?.referenceMonth) {
+      const [year, month] = filters.referenceMonth.split("-").map(Number);
+      const start = `${year}-${String(month).padStart(2, "0")}-01`;
+      const endMonth = month === 12 ? 1 : month + 1;
+      const endYear = month === 12 ? year + 1 : year;
+      const end = `${endYear}-${String(endMonth).padStart(2, "0")}-01`;
+      query = query.or(
+        `reference_month.eq.${filters.referenceMonth},and(reference_month.is.null,transaction_date.gte.${start},transaction_date.lt.${end})`
+      );
+    }
+
+    if (filters?.uncategorizedOnly) {
+      query = query.is("category_id", null);
+    }
+
+    return query;
   }
 
-  if (filters?.accountId) {
-    query = query.eq("account_id", filters.accountId);
-  }
-
-  if (filters?.referenceMonth) {
-    const [year, month] = filters.referenceMonth.split("-").map(Number);
-    const start = `${year}-${String(month).padStart(2, "0")}-01`;
-    const endMonth = month === 12 ? 1 : month + 1;
-    const endYear = month === 12 ? year + 1 : year;
-    const end = `${endYear}-${String(endMonth).padStart(2, "0")}-01`;
-    query = query.or(
-      `reference_month.eq.${filters.referenceMonth},and(reference_month.is.null,transaction_date.gte.${start},transaction_date.lt.${end})`
-    );
-  }
-
-  if (filters?.uncategorizedOnly) {
-    query = query.is("category_id", null);
-  }
-
-  const { data, error } = await query;
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  const full = await load(TRANSACTION_SELECT);
+  const result = full.error && missingFixedLink(full.error) ? await load(TRANSACTION_SELECT_PLAIN) : full;
+  if (result.error) throw new Error(result.error.message);
+  return (result.data ?? []).map((row) => normalizeTransaction(row as unknown as Record<string, unknown>));
 }
 
 export async function classifyTransactions(params: {

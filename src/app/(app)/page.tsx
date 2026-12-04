@@ -96,7 +96,7 @@ export default async function DashboardPage({
   const detailedTransactions = transactions.filter((tx) => closed.has(tx.id));
   const detailedTotal = detailedTransactions.reduce((sum, tx) => sum + tx.amount_cents, 0);
   const pendingDetail = transactions.filter(
-    (tx) => isStoreDetailCategory(tx.category?.name) && !closed.has(tx.id)
+    (tx) => isStoreDetailCategory(tx.category?.name) && !closed.has(tx.id) && !tx.fixed_entry_id
   );
   const totalOwed = amountsOwed.reduce((sum, item) => sum + item.total, 0);
 
