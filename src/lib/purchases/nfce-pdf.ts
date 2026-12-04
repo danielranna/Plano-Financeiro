@@ -4,7 +4,7 @@ import { parseNfceText, type ParsedReceipt, type ReceiptCatalogProduct } from "@
 
 type PdfParse = (buffer: Buffer) => Promise<{ text?: string }>;
 
-export const PDF_READER_VERSION = "vendor-1";
+export const PDF_READER_VERSION = "vendor-2";
 
 function nativeRequire(fromFile: string): (id: string) => unknown {
   const builtin = (
