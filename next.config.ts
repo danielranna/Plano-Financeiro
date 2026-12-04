@@ -1,11 +1,17 @@
 import type { NextConfig } from "next";
 
+const pdfFiles = ["./vendor/pdf-parse/**/*"];
+
 const nextConfig: NextConfig = {
   serverExternalPackages: ["pdf-parse"],
   outputFileTracingIncludes: {
-    "**": ["./node_modules/pdf-parse/**/*"],
-    "/cartao/transacoes": ["./node_modules/pdf-parse/**/*"],
-    "/compras/[transactionId]": ["./node_modules/pdf-parse/**/*"],
+    "*": pdfFiles,
+    "/*": pdfFiles,
+    "/**": pdfFiles,
+    "/**/*": pdfFiles,
+    "/cartao/transacoes": pdfFiles,
+    "/compras/[transactionId]": pdfFiles,
+    "/api/auth/pdf-reader": pdfFiles,
   },
 };
 
