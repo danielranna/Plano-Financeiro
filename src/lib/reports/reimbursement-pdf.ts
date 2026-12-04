@@ -35,6 +35,11 @@ function formatQuantity(quantity: number): string {
   return quantity.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 }
 
+function reportDescription(description: string, amountCents: number, totalCents: number): string {
+  if (amountCents === totalCents) return description;
+  return `${description} (de ${formatCurrency(totalCents)})`;
+}
+
 function itemLabel(item: ReportPurchaseItem): string {
   const brand = item.brand?.trim();
   const name = brand ? `${item.name} · ${brand}` : item.name;
@@ -223,9 +228,9 @@ export function generateSpendingReportPdf(params: {
             kind: "tx",
             cells: [
               formatDateBr(tx.transaction_date),
-              tx.description,
+              reportDescription(tx.description, amountCents, tx.amount_cents),
               tx.account?.name ?? "-",
-              formatCurrency(tx.amount_cents),
+              formatCurrency(amountCents),
               formatCurrency(amountCents),
             ],
           };
@@ -270,9 +275,9 @@ export function generateSpendingReportPdf(params: {
         ? detailRows.map((row) => row.cells)
         : items.map(({ transaction: tx, amountCents }) => [
             formatDateBr(tx.transaction_date),
-            tx.description,
+            reportDescription(tx.description, amountCents, tx.amount_cents),
             tx.account?.name ?? "-",
-            formatCurrency(tx.amount_cents),
+            formatCurrency(amountCents),
             formatCurrency(amountCents),
           ]),
       theme: "striped",

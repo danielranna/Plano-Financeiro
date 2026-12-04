@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getActiveScope } from "@/lib/scope";
 import {
   computeMonthOverMonthComparison,
+  computeSpendingByCategory,
   computeSpendingByCategoryDetailed,
   getTransactionReferenceMonth,
 } from "@/lib/transactions/summary";
@@ -172,22 +173,7 @@ export async function classifyTransactions(params: {
 
 export async function getSpendingByCategory(referenceMonth?: string) {
   const transactions = await getTransactions({ referenceMonth });
-  const map = new Map<string, { name: string; color: string; total: number }>();
-
-  const UNCATEGORIZED_KEY = "__uncategorized__";
-
-  for (const tx of transactions) {
-    const key = tx.category_id ?? UNCATEGORIZED_KEY;
-    const current = map.get(key) ?? {
-      name: tx.category?.name ?? "Sem categoria",
-      color: tx.category?.color ?? "#94a3b8",
-      total: 0,
-    };
-    current.total += tx.amount_cents;
-    map.set(key, current);
-  }
-
-  return Array.from(map.values()).sort((a, b) => b.total - a.total);
+  return computeSpendingByCategory(transactions, { ownShareOnly: true });
 }
 
 export async function getAccountTotals(referenceMonth?: string) {

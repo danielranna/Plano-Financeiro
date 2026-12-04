@@ -36,7 +36,20 @@ function revalidateEntryPaths() {
   revalidatePath("/");
 }
 
-export async function createManualEntry(input: ManualEntryInput): Promise<{ id: string }> {
+export async function createManualEntry(
+  input: ManualEntryInput
+): Promise<{ ok: true; id: string } | { ok: false; message: string }> {
+  try {
+    return await insertManualEntry(input);
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : "Não foi possível criar o lançamento",
+    };
+  }
+}
+
+async function insertManualEntry(input: ManualEntryInput): Promise<{ ok: true; id: string }> {
   const supabase = await createClient();
   const profile = await getProfile();
   if (!profile) throw new Error("Não autenticado");
@@ -172,5 +185,5 @@ export async function createManualEntry(input: ManualEntryInput): Promise<{ id: 
   }
 
   revalidateEntryPaths();
-  return { id: inserted.id };
+  return { ok: true, id: inserted.id };
 }

@@ -92,6 +92,24 @@ describe("computeSpendingByCategory", () => {
     const result = computeSpendingByCategory(transactions);
     expect(result.reduce((s, item) => s + item.total, 0)).toBe(15000);
   });
+
+  it("tira da sua parte o que foi dividido com outra pessoa", () => {
+    const result = computeSpendingByCategory(
+      [
+        {
+          id: "luz",
+          amount_cents: 579910,
+          category_id: "fixo",
+          category: { id: "fixo", name: "Custo Fixo", color: "#a855f7" },
+          splits: [{ person_id: "bruno", amount_cents: 289955 }],
+        } as Transaction,
+      ],
+      { ownShareOnly: true }
+    );
+    expect(result).toEqual([
+      expect.objectContaining({ name: "Custo Fixo", total: 289955 }),
+    ]);
+  });
 });
 
 describe("getPersonOwedTransactions", () => {

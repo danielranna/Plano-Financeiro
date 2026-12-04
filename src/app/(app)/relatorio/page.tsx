@@ -3,7 +3,7 @@ import { MonthNavigator } from "@/components/planejamento/month-navigator";
 import { listFixedChoices } from "@/lib/actions/fixed-costs";
 import { getTransactions } from "@/lib/actions/transactions";
 import { fixedCostBoards, splitByExpenseKind } from "@/lib/fixed-costs/compare";
-import { formatReferenceMonthLabel, getTransactionReferenceMonth } from "@/lib/transactions/summary";
+import { formatReferenceMonthLabel, getTransactionReferenceMonth, ownSpendCents } from "@/lib/transactions/summary";
 import type { Transaction } from "@/types/database";
 import { formatCurrency, toReferenceMonth } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -50,8 +50,8 @@ export default async function MonthReportPage({
     fixedEntryId: tx.fixed_entry_id ?? null,
   }));
   const split = splitByExpenseKind(rows);
-  const fixedTotal = split.fixed.reduce((sum, row) => sum + row.tx.amount_cents, 0);
-  const variableTotal = split.variable.reduce((sum, row) => sum + row.tx.amount_cents, 0);
+  const fixedTotal = split.fixed.reduce((sum, row) => sum + ownSpendCents(row.tx), 0);
+  const variableTotal = split.variable.reduce((sum, row) => sum + ownSpendCents(row.tx), 0);
   const boards = fixedCostBoards(
     choices,
     monthTransactions.map((tx) => ({
@@ -76,7 +76,7 @@ export default async function MonthReportPage({
         <div>
           <h1 className="text-2xl font-bold">Relatório do mês</h1>
           <p className="text-muted-foreground">
-            Todos os lançamentos de {formatReferenceMonthLabel(referenceMonth)}, separados em fixos e variáveis.
+            Sua parte em {formatReferenceMonthLabel(referenceMonth)}, separada em fixos e variáveis. O que foi dividido não entra no total.
           </p>
         </div>
         <MonthNavigator year={year} month={month} basePath="/relatorio" />
@@ -157,7 +157,12 @@ function ReportTable({ rows, empty }: { rows: Transaction[]; empty: string }) {
                 )}
               </TableCell>
               <TableCell>{payerLabel(tx)}</TableCell>
-              <TableCell className="text-right">{formatCurrency(tx.amount_cents)}</TableCell>
+              <TableCell className="text-right">
+                {formatCurrency(ownSpendCents(tx))}
+                {ownSpendCents(tx) !== tx.amount_cents ? (
+                  <span className="block text-xs text-muted-foreground">de {formatCurrency(tx.amount_cents)}</span>
+                ) : null}
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>

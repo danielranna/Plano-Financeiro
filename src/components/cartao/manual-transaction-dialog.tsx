@@ -107,7 +107,13 @@ export function ManualTransactionDialog({
     const form = new FormData();
     form.set("file", file);
     void parseReceiptPdf(form)
-      .then(applyReceipt)
+      .then((result) => {
+        if (!result.ok) {
+          toast.error(result.message);
+          return;
+        }
+        applyReceipt(result.receipt);
+      })
       .catch((error: unknown) => {
         toast.error(error instanceof Error ? error.message : "Não consegui ler o PDF");
       })
@@ -141,7 +147,7 @@ export function ManualTransactionDialog({
                 items: receipt.lines.map((line) => ({
                   name: line.productName,
                   brand: line.brand,
-                  categorySlug: categoryId || "outros",
+                  categorySlug: "outros",
                   quantity: line.quantity,
                   unit: line.unit,
                   unitPriceCents: line.unitPriceCents,
@@ -149,6 +155,10 @@ export function ManualTransactionDialog({
               }
             : null,
         });
+        if (!result.ok) {
+          toast.error(result.message);
+          return;
+        }
         toast.success(receipt ? "Lançamento criado com os itens da nota" : "Lançamento criado");
         onOpenChange(false);
         reset();

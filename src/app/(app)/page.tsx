@@ -20,7 +20,7 @@ import {
 import { StockAlerts } from "@/components/compras/stock-alerts";
 import { isStoreDetailCategory } from "@/lib/purchases/catalog";
 import { usageForecasts, type UsageSample } from "@/lib/purchases/usage";
-import { formatReferenceMonthLabel } from "@/lib/transactions/summary";
+import { formatReferenceMonthLabel, ownSpendCents } from "@/lib/transactions/summary";
 import { formatCurrency, toReferenceMonth } from "@/lib/utils";
 
 export default async function DashboardPage({
@@ -79,7 +79,7 @@ export default async function DashboardPage({
   const comparison = budget.variableExpenses.map((item) => {
     const actual = transactions
       .filter((tx) => tx.category_id === item.category_id)
-      .reduce((sum, tx) => sum + tx.amount_cents, 0);
+      .reduce((sum, tx) => sum + ownSpendCents(tx), 0);
 
     return {
       category: item.category?.name ?? "Categoria",

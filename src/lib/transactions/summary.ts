@@ -176,12 +176,23 @@ export function resolveMonthComparison(
   };
 }
 
+export function othersShareCents(tx: Pick<Transaction, "splits">): number {
+  return (tx.splits ?? []).reduce((sum, split) => sum + split.amount_cents, 0);
+}
+
+export function ownSpendCents(tx: Pick<Transaction, "amount_cents" | "splits">): number {
+  return tx.amount_cents - othersShareCents(tx);
+}
+
 export function computeSpendingByCategoryDetailed(
-  transactions: Transaction[]
+  transactions: Transaction[],
+  options?: { ownShareOnly?: boolean }
 ): CategorySpendingDetail[] {
   const map = new Map<string, CategorySpendingDetail>();
 
   for (const tx of transactions) {
+    const share = options?.ownShareOnly ? ownSpendCents(tx) : tx.amount_cents;
+    if (share === 0) continue;
     const key = tx.category_id ?? "__uncategorized__";
     const current = map.get(key) ?? {
       categoryId: tx.category_id,
@@ -189,7 +200,7 @@ export function computeSpendingByCategoryDetailed(
       color: tx.category?.color ?? "#94a3b8",
       total: 0,
     };
-    current.total += tx.amount_cents;
+    current.total += share;
     map.set(key, current);
   }
 
@@ -240,18 +251,21 @@ export function getTransactionReferenceMonth(tx: Transaction): string {
 }
 
 export function computeSpendingByCategory(
-  transactions: Transaction[]
+  transactions: Transaction[],
+  options?: { ownShareOnly?: boolean }
 ): CategorySpending[] {
   const map = new Map<string, CategorySpending>();
 
   for (const tx of transactions) {
+    const share = options?.ownShareOnly ? ownSpendCents(tx) : tx.amount_cents;
+    if (share === 0) continue;
     const key = tx.category_id ?? "__uncategorized__";
     const current = map.get(key) ?? {
       name: tx.category?.name ?? "Sem categoria",
       color: tx.category?.color ?? "#94a3b8",
       total: 0,
     };
-    current.total += tx.amount_cents;
+    current.total += share;
     map.set(key, current);
   }
 
@@ -287,11 +301,7 @@ export interface SelfTransaction {
 export function getSelfTransactions(transactions: Transaction[]): SelfTransaction[] {
   return transactions
     .map((tx) => {
-      const owedToOthers = (tx.splits ?? []).reduce(
-        (sum, split) => sum + split.amount_cents,
-        0
-      );
-      const selfCents = tx.amount_cents - owedToOthers;
+      const selfCents = ownSpendCents(tx);
       if (selfCents <= 0) return null;
       return { transaction: tx, selfCents };
     })
@@ -342,7 +352,9 @@ export function groupTransactionsByCategory(
       total: 0,
       transactions: [],
     };
-    current.total += tx.amount_cents;
+    const share = ownSpendCents(tx);
+    if (share === 0) continue;
+    current.total += share;
     current.transactions.push(tx);
     map.set(categoryId, current);
   }

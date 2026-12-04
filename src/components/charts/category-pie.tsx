@@ -27,7 +27,7 @@ export function CategoryPieChart({
       <CardHeader>
         <CardTitle>Gastos por categoria</CardTitle>
         <p className="text-sm text-muted-foreground">
-          Valor integral da fatura — independente de reembolsos
+          Sua parte. O valor dividido com outra pessoa não entra neste gráfico.
         </p>
       </CardHeader>
       <CardContent>

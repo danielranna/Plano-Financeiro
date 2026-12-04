@@ -15,6 +15,7 @@ import { CategoryTransactionsList } from "@/components/cartao/category-transacti
 import {
   computeSpendingByCategory,
   getTransactionReferenceMonth,
+  ownSpendCents,
 } from "@/lib/transactions/summary";
 import type { Account, Card as CreditCard, Category, Person, Transaction } from "@/types/database";
 import { formatCurrency } from "@/lib/utils";
@@ -105,7 +106,7 @@ export function TransactionTable({
       ) {
         return false;
       }
-      if (personFilter === "me" && (tx.splits?.length ?? 0) > 0) return false;
+      if (personFilter === "me" && ownSpendCents(tx) <= 0) return false;
       if (
         personFilter !== "all" &&
         personFilter !== "me" &&
@@ -138,7 +139,7 @@ export function TransactionTable({
   }, [detailTx, transactions]);
 
   const spendingByCategory = useMemo(
-    () => computeSpendingByCategory(filtered),
+    () => computeSpendingByCategory(filtered, { ownShareOnly: true }),
     [filtered]
   );
 
@@ -431,14 +432,15 @@ export function TransactionTable({
                   </TableCell>
                   <TableCell className="text-right">
                     {(() => {
-                      const share =
+                      const personShare =
                         personFilter !== "all" && personFilter !== "me"
                           ? tx.splits?.find((split) => split.person_id === personFilter)
                           : undefined;
-                      if (!share) return formatCurrency(tx.amount_cents);
+                      const shown = personShare?.amount_cents ?? (personFilter === "me" ? ownSpendCents(tx) : tx.amount_cents);
+                      if (shown === tx.amount_cents) return formatCurrency(tx.amount_cents);
                       return (
                         <div>
-                          <div>{formatCurrency(share.amount_cents)}</div>
+                          <div>{formatCurrency(shown)}</div>
                           <div className="text-xs text-muted-foreground">de {formatCurrency(tx.amount_cents)}</div>
                         </div>
                       );

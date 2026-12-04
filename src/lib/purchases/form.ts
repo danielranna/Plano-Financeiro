@@ -43,16 +43,20 @@ export function purchaseFormValueFromPurchase(purchase: {
     storeName: purchase.store?.name ?? "",
     storeType: purchase.store?.store_type ?? "supermercado",
     city: purchase.store?.city ?? "",
-    purchasedAt: purchase.purchased_at.slice(0, 10),
+    purchasedAt: typeof purchase.purchased_at === "string" ? purchase.purchased_at.slice(0, 10) : "",
     notes: purchase.notes ?? "",
-    items: (purchase.items ?? []).map((item) => ({
-      key: crypto.randomUUID(),
-      name: item.name,
-      brand: item.brand ?? "",
-      categorySlug: item.category_slug,
-      quantity: formatQuantityInput(item.quantity),
-      unit: item.unit,
-      unitPrice: centsToMoneyInput(item.unit_price_cents),
-    })),
+    items: (Array.isArray(purchase.items) ? purchase.items : []).map((item, index) => {
+      const quantity = Number(item.quantity);
+      const unitPrice = Number(item.unit_price_cents);
+      return {
+        key: `${index}-${item.name}`,
+        name: item.name,
+        brand: item.brand ?? "",
+        categorySlug: item.category_slug,
+        quantity: formatQuantityInput(Number.isFinite(quantity) ? quantity : 0),
+        unit: item.unit,
+        unitPrice: centsToMoneyInput(Number.isFinite(unitPrice) ? unitPrice : 0),
+      };
+    }),
   };
 }

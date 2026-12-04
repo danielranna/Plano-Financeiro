@@ -200,7 +200,13 @@ export function PurchaseForm({
     const form = new FormData();
     form.set("file", file);
     void parseReceiptPdf(form)
-      .then(applyParsed)
+      .then((result) => {
+        if (!result.ok) {
+          toast.error(result.message);
+          return;
+        }
+        applyParsed(result.receipt);
+      })
       .catch((error: unknown) => {
         toast.error(error instanceof Error ? error.message : "Não consegui ler o PDF");
       })

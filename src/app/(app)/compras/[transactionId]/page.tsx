@@ -13,6 +13,35 @@ export default async function PurchaseDetailPage({
 }: {
   params: Promise<{ transactionId: string }>;
 }) {
+  try {
+    return await PurchaseDetailContent({ params });
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "digest" in error &&
+      String((error as { digest?: string }).digest).startsWith("NEXT_")
+    ) {
+      throw error;
+    }
+    const message = error instanceof Error ? error.message : "Não consegui abrir esta compra";
+    return (
+      <div className="space-y-4">
+        <h1 className="text-2xl font-bold">Não consegui abrir a compra</h1>
+        <p className="text-sm text-muted-foreground">{message}</p>
+        <Button variant="outline" asChild>
+          <Link href="/cartao/transacoes">Voltar às transações</Link>
+        </Button>
+      </div>
+    );
+  }
+}
+
+async function PurchaseDetailContent({
+  params,
+}: {
+  params: Promise<{ transactionId: string }>;
+}) {
   const { transactionId } = await params;
   const [transaction, purchase, fixedAssignment, stores, categories, products, purchases] = await Promise.all([
     getTransactionForPurchase(transactionId),

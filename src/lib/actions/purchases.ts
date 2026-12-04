@@ -39,9 +39,10 @@ function asNumber(value: number | string): number {
 }
 
 function normalizePurchase(row: Purchase): Purchase {
+  const items = Array.isArray(row.items) ? row.items : [];
   return {
     ...row,
-    items: [...(row.items ?? [])]
+    items: [...items]
       .map((item) => ({
         ...item,
         quantity: asNumber(item.quantity),
@@ -507,7 +508,14 @@ export async function savePurchaseDetail(input: {
   });
 
   const { scope, householdId } = getActiveScope(profile);
-  const notes = input.notes?.trim() || null;
+  const baseNotes = input.notes?.trim() || null;
+  const notesWithoutDiscountColumn =
+    discountCents > 0
+      ? [baseNotes, `Desconto da nota: R$ ${(discountCents / 100).toFixed(2).replace(".", ",")}. Rode a migration 015_purchase_discount.sql para gravar esse desconto.`]
+          .filter(Boolean)
+          .join("\n")
+      : baseNotes;
+  let notes = baseNotes;
   const existing = await getPurchaseByTransaction(input.transactionId);
   const purchaseValues = {
     store_id: storeId,
@@ -520,9 +528,7 @@ export async function savePurchaseDetail(input: {
   if (existing) {
     let { error } = await supabase.from("purchases").update(purchaseValues).eq("id", existing.id);
     if (error && missingDiscountColumn(error)) {
-      if (discountCents > 0) {
-        throw new Error("Rode a migration 015_purchase_discount.sql no Supabase para gravar o desconto da nota.");
-      }
+      notes = notesWithoutDiscountColumn;
       const retry = await supabase
         .from("purchases")
         .update({ store_id: storeId, purchased_at: input.purchasedAt, notes })
@@ -549,9 +555,7 @@ export async function savePurchaseDetail(input: {
       .select("id")
       .single();
     if (error && missingDiscountColumn(error)) {
-      if (discountCents > 0) {
-        throw new Error("Rode a migration 015_purchase_discount.sql no Supabase para gravar o desconto da nota.");
-      }
+      notes = notesWithoutDiscountColumn;
       const retry = await supabase
         .from("purchases")
         .insert({

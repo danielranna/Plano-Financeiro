@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { Transaction } from "@/types/database";
-import { groupTransactionsByCategory } from "@/lib/transactions/summary";
+import { groupTransactionsByCategory, ownSpendCents } from "@/lib/transactions/summary";
 import { formatCurrency } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -46,7 +46,7 @@ export function CategoryTransactionsList({
         <div>
           <CardTitle>Transações por categoria</CardTitle>
           <p className="text-sm text-muted-foreground">
-            Expanda cada categoria para ver os lançamentos
+            O total é a sua parte. O que foi dividido com outra pessoa não entra aqui.
           </p>
         </div>
         <div className="flex gap-2">
@@ -61,14 +61,8 @@ export function CategoryTransactionsList({
       <CardContent className="space-y-2">
         {groups.map((group) => {
           const isOpen = expanded.has(group.categoryId);
-          const pct =
-            transactions.reduce((s, tx) => s + tx.amount_cents, 0) > 0
-              ? (
-                  (group.total /
-                    transactions.reduce((s, tx) => s + tx.amount_cents, 0)) *
-                  100
-                ).toFixed(1)
-              : "0";
+          const grand = groups.reduce((sum, item) => sum + item.total, 0);
+          const pct = grand > 0 ? ((group.total / grand) * 100).toFixed(1) : "0";
 
           return (
             <div key={group.categoryId} className="rounded-lg border">
@@ -111,8 +105,13 @@ export function CategoryTransactionsList({
                             {tx.card?.name ? ` · ${tx.card.name}` : ""}
                           </p>
                         </div>
-                        <span className="shrink-0 font-medium">
-                          {formatCurrency(tx.amount_cents)}
+                        <span className="shrink-0 text-right font-medium">
+                          {formatCurrency(ownSpendCents(tx))}
+                          {ownSpendCents(tx) !== tx.amount_cents ? (
+                            <span className="block text-xs font-normal text-muted-foreground">
+                              de {formatCurrency(tx.amount_cents)}
+                            </span>
+                          ) : null}
                         </span>
                       </li>
                     ))}
