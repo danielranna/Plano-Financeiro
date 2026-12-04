@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  isCostDivision,
   selfShareCents,
+  splitAmongParticipants,
   splitEqually,
   splitEquallyAmongOthers,
   splitFull,
@@ -22,6 +24,32 @@ describe("splitEqually", () => {
     const sum = result.reduce((s, r) => s + r.amountCents, 0);
     expect(sum).toBe(100);
     expect(result).toHaveLength(3);
+  });
+});
+
+describe("isCostDivision", () => {
+  it("reconhece pai e tio com a conta inteira e ignora um reembolso de uma pessoa só", () => {
+    expect(isCostDivision(579910, [289955, 289955])).toBe(true);
+    expect(isCostDivision(579910, [579910])).toBe(false);
+    expect(isCostDivision(10000, [5000])).toBe(false);
+  });
+});
+
+describe("splitAmongParticipants", () => {
+  it("divide a conta ao meio entre pai e tio, sem sobrar para você", () => {
+    const result = splitAmongParticipants(579910, ["pai", "tio"], false);
+    expect(result.splits).toEqual([
+      { personId: "pai", amountCents: 289955 },
+      { personId: "tio", amountCents: 289955 },
+    ]);
+    expect(result.selfCents).toBe(0);
+    expect(result.splits.reduce((sum, split) => sum + split.amountCents, 0) + result.selfCents).toBe(579910);
+  });
+
+  it("deixa a outra metade com você quando só uma pessoa entra", () => {
+    const result = splitAmongParticipants(579910, ["tio"], true);
+    expect(result.splits).toEqual([{ personId: "tio", amountCents: 289955 }]);
+    expect(result.selfCents).toBe(289955);
   });
 });
 

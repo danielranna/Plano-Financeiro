@@ -18,8 +18,14 @@ import {
 } from "@/components/ui/table";
 
 function payerLabel(tx: Transaction) {
-  const names = (tx.splits ?? []).map((split) => split.person?.name).filter(Boolean);
-  return names.length > 0 ? names.join(", ") : "Eu";
+  const parts = (tx.splits ?? [])
+    .filter((split) => split.person?.name)
+    .map((split) => `${split.person?.name} ${formatCurrency(split.amount_cents)}`);
+  const covered = (tx.splits ?? []).reduce((sum, split) => sum + split.amount_cents, 0);
+  const selfCents = tx.amount_cents - covered;
+  if (parts.length === 0) return "Eu";
+  if (selfCents > 0) parts.push(`Eu ${formatCurrency(selfCents)}`);
+  return parts.join(" · ");
 }
 
 export default async function MonthReportPage({
@@ -54,6 +60,12 @@ export default async function MonthReportPage({
       date: tx.transaction_date,
       amountCents: tx.amount_cents,
       fixedEntryId: tx.fixed_entry_id ?? null,
+      shares: (tx.splits ?? [])
+        .filter((split) => split.person?.name)
+        .map((split) => ({
+          name: split.person?.name ?? "",
+          amountCents: split.amount_cents,
+        })),
     }))
   );
   const estimatedTotal = boards.reduce((sum, row) => sum + row.estimatedCents, 0);

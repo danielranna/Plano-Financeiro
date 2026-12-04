@@ -18,6 +18,24 @@ export function splitEqually(
   }));
 }
 
+/** Divide o valor só entre as pessoas escolhidas. Você entra se includeSelf for verdadeiro. */
+export function splitAmongParticipants(
+  totalCents: number,
+  personIds: string[],
+  includeSelf: boolean
+): { splits: SplitInput[]; selfCents: number } {
+  const ids = [...new Set(personIds)];
+  if (ids.length === 0 && !includeSelf) {
+    return { splits: [], selfCents: totalCents };
+  }
+  const parts = splitEqually(totalCents, [...ids, ...(includeSelf ? ["__self__"] : [])]);
+  const self = parts.find((part) => part.personId === "__self__");
+  return {
+    splits: parts.filter((part) => part.personId !== "__self__"),
+    selfCents: self?.amountCents ?? 0,
+  };
+}
+
 /** Divide entre você + outras pessoas; retorna splits só para os outros. */
 export function splitEquallyAmongOthers(
   totalCents: number,
@@ -33,6 +51,12 @@ export function splitEquallyAmongOthers(
     personId,
     amountCents: base + (index < remainder ? 1 : 0),
   }));
+}
+
+/** O valor inteiro ficou entre duas ou mais pessoas. Não é dinheiro que alguém deve a você. */
+export function isCostDivision(totalCents: number, amounts: number[]): boolean {
+  if (amounts.length < 2) return false;
+  return amounts.reduce((sum, amount) => sum + amount, 0) === totalCents;
 }
 
 export function selfShareCents(totalCents: number, splits: SplitInput[]): number {

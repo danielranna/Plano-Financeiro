@@ -70,7 +70,7 @@ export function TransactionTable({
   const [selected, setSelected] = useState<string[]>([]);
   const [manualOpen, setManualOpen] = useState(false);
   const [detailTx, setDetailTx] = useState<Transaction | null>(null);
-  const [splitDialogOpen, setSplitDialogOpen] = useState(false);
+  const [splitTargets, setSplitTargets] = useState<Transaction[]>([]);
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
   const [remember, setRemember] = useState(true);
   const [accountFilter, setAccountFilter] = useState("all");
@@ -114,8 +114,9 @@ export function TransactionTable({
         return false;
       }
       if (uncategorizedOnly && tx.category_id) return false;
-      if (detailFilter === "open" && closed.has(tx.id)) return false;
-      if (detailFilter === "closed" && !closed.has(tx.id)) return false;
+      const linkedToFixedCost = Boolean(tx.fixed_entry_id || tx.fixed_entry);
+      if (detailFilter === "open" && (closed.has(tx.id) || linkedToFixedCost)) return false;
+      if (detailFilter === "closed" && !closed.has(tx.id) && !linkedToFixedCost) return false;
       return true;
     });
   }, [
@@ -333,17 +334,23 @@ export function TransactionTable({
             <Button onClick={handleClassify} disabled={pending}>
               Aplicar categoria
             </Button>
-            <Button variant="outline" onClick={() => setSplitDialogOpen(true)} disabled={pending}>
-              Atribuir reembolso
+            <Button
+              variant="outline"
+              onClick={() => setSplitTargets(filtered.filter((tx) => selected.includes(tx.id)))}
+              disabled={pending}
+            >
+              Dividir valor
             </Button>
           </CardContent>
         </Card>
       ) : null}
 
       <SplitDialog
-        open={splitDialogOpen}
-        onOpenChange={setSplitDialogOpen}
-        transactions={filtered.filter((tx) => selected.includes(tx.id))}
+        open={splitTargets.length > 0}
+        onOpenChange={(open) => {
+          if (!open) setSplitTargets([]);
+        }}
+        transactions={splitTargets}
         people={people}
       />
 
@@ -363,7 +370,7 @@ export function TransactionTable({
                 <TableHead>Conta</TableHead>
                 <TableHead>Cartão</TableHead>
                 <TableHead>Categoria</TableHead>
-                <TableHead>Reembolso</TableHead>
+                <TableHead>Divisão</TableHead>
                 <TableHead>Parcela</TableHead>
                 <TableHead className="text-right">Valor</TableHead>
                 <TableHead>Detalhe</TableHead>
@@ -423,7 +430,19 @@ export function TransactionTable({
                       : "-"}
                   </TableCell>
                   <TableCell className="text-right">
-                    {formatCurrency(tx.amount_cents)}
+                    {(() => {
+                      const share =
+                        personFilter !== "all" && personFilter !== "me"
+                          ? tx.splits?.find((split) => split.person_id === personFilter)
+                          : undefined;
+                      if (!share) return formatCurrency(tx.amount_cents);
+                      return (
+                        <div>
+                          <div>{formatCurrency(share.amount_cents)}</div>
+                          <div className="text-xs text-muted-foreground">de {formatCurrency(tx.amount_cents)}</div>
+                        </div>
+                      );
+                    })()}
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap items-center gap-2">
@@ -434,6 +453,9 @@ export function TransactionTable({
                           <Link href={`/compras/${tx.id}`}>Ver itens</Link>
                         </Button>
                       ) : null}
+                      <Button variant="outline" size="sm" onClick={() => setSplitTargets([tx])}>
+                        Dividir
+                      </Button>
                       <Button variant="outline" size="sm" onClick={() => setDetailTx(tx)}>
                         {tx.fixed_entry_id ? "Fixo" : detailed.has(tx.id) ? "Tipo" : "Detalhar"}
                       </Button>

@@ -1,16 +1,18 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { assignSplits, clearSplits } from "@/lib/actions/splits";
 import {
   selfShareCents,
+  splitAmongParticipants,
+  splitEqually,
   splitEquallyAmongOthers,
   splitFull,
   validateSplits,
 } from "@/lib/splits/calculate";
 import type { Person, Transaction } from "@/types/database";
-import { formatCurrency } from "@/lib/utils";
+import { centsToMoneyInput, formatCurrency, parseMoneyInputToCents } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -30,7 +32,7 @@ import {
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 
-type SplitMode = "none" | "full" | "equal" | "custom";
+type SplitMode = "none" | "shared" | "full" | "equal" | "custom";
 
 export function SplitDialog({
   open,
@@ -43,15 +45,55 @@ export function SplitDialog({
   transactions: Transaction[];
   people: Person[];
 }) {
-  const [mode, setMode] = useState<SplitMode>("full");
+  const [mode, setMode] = useState<SplitMode>("shared");
   const [fullPersonId, setFullPersonId] = useState(people[0]?.id ?? "");
   const [equalPersonIds, setEqualPersonIds] = useState<string[]>([]);
+  const [sharedPersonIds, setSharedPersonIds] = useState<string[]>([]);
+  const [includeSelf, setIncludeSelf] = useState(false);
   const [customAmounts, setCustomAmounts] = useState<Record<string, string>>({});
   const [remember, setRemember] = useState(true);
   const [pending, startTransition] = useTransition();
 
   const singleTx = transactions.length === 1 ? transactions[0] : null;
   const totalCents = transactions.reduce((sum, tx) => sum + tx.amount_cents, 0);
+
+  useEffect(() => {
+    if (!open) return;
+    if (!singleTx) {
+      setMode("full");
+      return;
+    }
+    const existing = singleTx.splits ?? [];
+    if (existing.length === 0) {
+      setSharedPersonIds([]);
+      setIncludeSelf(false);
+      setMode("shared");
+      return;
+    }
+    const covered = existing.reduce((sum, split) => sum + split.amount_cents, 0);
+    const selfIn = covered < singleTx.amount_cents;
+    const amounts = [
+      ...existing.map((split) => split.amount_cents),
+      ...(selfIn ? [singleTx.amount_cents - covered] : []),
+    ].sort((a, b) => a - b);
+    const expected = splitEqually(
+      singleTx.amount_cents,
+      amounts.map((_, index) => String(index))
+    )
+      .map((part) => part.amountCents)
+      .sort((a, b) => a - b);
+    const equal = amounts.length === expected.length && amounts.every((value, index) => value === expected[index]);
+    setSharedPersonIds(existing.map((split) => split.person_id));
+    setIncludeSelf(selfIn);
+    if (equal) {
+      setMode("shared");
+      return;
+    }
+    setMode("custom");
+    setCustomAmounts(
+      Object.fromEntries(existing.map((split) => [split.person_id, centsToMoneyInput(split.amount_cents)]))
+    );
+  }, [open, singleTx]);
 
   const preview = useMemo(() => {
     if (mode === "none") return [];
@@ -64,17 +106,20 @@ export function SplitDialog({
     if (mode === "equal" && equalPersonIds.length > 0 && singleTx) {
       return splitEquallyAmongOthers(singleTx.amount_cents, equalPersonIds);
     }
+    if (mode === "shared" && singleTx && (sharedPersonIds.length > 0 || includeSelf)) {
+      return splitAmongParticipants(singleTx.amount_cents, sharedPersonIds, includeSelf).splits;
+    }
     if (mode === "custom" && singleTx) {
       return people
         .filter((p) => customAmounts[p.id])
         .map((p) => ({
           personId: p.id,
-          amountCents: Math.round(Number.parseFloat(customAmounts[p.id].replace(",", ".")) * 100) || 0,
+          amountCents: parseMoneyInputToCents(customAmounts[p.id]),
         }))
         .filter((s) => s.amountCents > 0);
     }
     return [];
-  }, [mode, fullPersonId, equalPersonIds, customAmounts, singleTx, transactions.length, totalCents, people]);
+  }, [mode, fullPersonId, equalPersonIds, sharedPersonIds, includeSelf, customAmounts, singleTx, transactions.length, totalCents, people]);
 
   const selfShare = singleTx ? selfShareCents(singleTx.amount_cents, preview) : null;
 
@@ -121,8 +166,8 @@ export function SplitDialog({
         }
 
         if (transactions.length > 1) {
-          if (mode === "custom") {
-            toast.error("Divisão customizada só funciona com uma transação");
+          if (mode === "custom" || mode === "shared") {
+            toast.error("Essa divisão funciona com um lançamento por vez");
             return;
           }
           if (mode === "full") {
@@ -148,7 +193,7 @@ export function SplitDialog({
               });
             }
           }
-          toast.success("Reembolso atribuído");
+          toast.success("Divisão salva");
           onOpenChange(false);
           return;
         }
@@ -166,6 +211,12 @@ export function SplitDialog({
           splits = splitFull(fullPersonId, singleTx.amount_cents);
         } else if (mode === "equal" && equalPersonIds.length > 0) {
           splits = splitEquallyAmongOthers(singleTx.amount_cents, equalPersonIds);
+        } else if (mode === "shared") {
+          if (sharedPersonIds.length === 0 && !includeSelf) {
+            toast.error("Escolha quem entra na divisão");
+            return;
+          }
+          splits = splitAmongParticipants(singleTx.amount_cents, sharedPersonIds, includeSelf).splits;
         }
 
         await assignSplits({
@@ -173,7 +224,7 @@ export function SplitDialog({
           splits,
           ...buildRememberParams(),
         });
-        toast.success("Reembolso atribuído");
+        toast.success("Divisão salva");
         onOpenChange(false);
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Erro ao atribuir");
@@ -186,9 +237,9 @@ export function SplitDialog({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Atribuir reembolso</DialogTitle>
+            <DialogTitle>Dividir valor</DialogTitle>
             <DialogDescription>
-              Cadastre pessoas em Configurações antes de atribuir reembolsos.
+              Cadastre o pai e o tio em Configurações antes de dividir um lançamento.
             </DialogDescription>
           </DialogHeader>
         </DialogContent>
@@ -202,13 +253,11 @@ export function SplitDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Atribuir reembolso</DialogTitle>
+            <DialogTitle>Dividir valor</DialogTitle>
           <DialogDescription>
             {transactions.length === 1
               ? `${transactions[0].description} — ${formatCurrency(transactions[0].amount_cents)}`
               : `${transactions.length} transações selecionadas`}
-            <br />
-            O valor continua no seu gasto total. Isso é só para controle de quem deve reembolsar.
           </DialogDescription>
         </DialogHeader>
 
@@ -220,9 +269,10 @@ export function SplitDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">Nenhum (só eu)</SelectItem>
+                <SelectItem value="shared">Dividir entre pessoas</SelectItem>
+                <SelectItem value="none">Valor inteiro comigo</SelectItem>
                 <SelectItem value="full">100% para uma pessoa</SelectItem>
-                <SelectItem value="equal">Divisão igual</SelectItem>
+                <SelectItem value="equal">Metade comigo e metade com outros</SelectItem>
                 {transactions.length === 1 ? (
                   <SelectItem value="custom">Valores customizados</SelectItem>
                 ) : null}
@@ -245,6 +295,36 @@ export function SplitDialog({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+          ) : null}
+
+          {mode === "shared" && singleTx ? (
+            <div className="space-y-2">
+              <Label>Quem divide este valor</Label>
+              <p className="text-xs text-muted-foreground">
+                No boleto da luz, marque o pai e o tio. Cada um fica com a metade, e nada sobra com você.
+              </p>
+              {people.map((person) => (
+                <div key={person.id} className="flex items-center gap-2">
+                  <Checkbox
+                    checked={sharedPersonIds.includes(person.id)}
+                    onCheckedChange={(checked) =>
+                      setSharedPersonIds((prev) =>
+                        checked ? [...prev, person.id] : prev.filter((id) => id !== person.id)
+                      )
+                    }
+                  />
+                  <span>{person.name}</span>
+                </div>
+              ))}
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="include-self"
+                  checked={includeSelf}
+                  onCheckedChange={(checked) => setIncludeSelf(Boolean(checked))}
+                />
+                <Label htmlFor="include-self">Eu também entro na divisão</Label>
+              </div>
             </div>
           ) : null}
 
@@ -286,7 +366,8 @@ export function SplitDialog({
             </div>
           ) : null}
 
-          {preview.length > 0 || (mode === "equal" && selfShare !== null && selfShare > 0) ? (
+          {preview.length > 0 ||
+          ((mode === "equal" || mode === "shared") && selfShare !== null && selfShare > 0) ? (
             <div className="rounded-md bg-muted/50 p-3 text-sm">
               <p className="font-medium">Preview</p>
               {preview.map((split) => {
@@ -297,8 +378,11 @@ export function SplitDialog({
                   </p>
                 );
               })}
-              {mode === "equal" && selfShare !== null && selfShare > 0 ? (
+              {selfShare !== null && selfShare > 0 ? (
                 <p>Você: {formatCurrency(selfShare)}</p>
+              ) : null}
+              {mode === "shared" && selfShare === 0 ? (
+                <p>Nada deste valor fica com você.</p>
               ) : null}
             </div>
           ) : null}

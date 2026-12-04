@@ -64,6 +64,27 @@ describe("computeTransactionSummary", () => {
     expect(summary.selfTotal).toBe(7500);
     expect(summary.byPerson).toHaveLength(2);
   });
+
+  it("não trata a divisão do boleto entre pai e tio como dinheiro a receber", () => {
+    const summary = computeTransactionSummary(
+      [
+        {
+          id: "luz",
+          amount_cents: 579910,
+          transaction_date: "2026-12-03",
+          account: { bank: "itau" as const, name: "Conta Corrente" },
+          splits: [
+            { person_id: "pai", amount_cents: 289955, person: people[0] },
+            { person_id: "tio", amount_cents: 289955, person: { ...people[1], id: "tio", name: "Tio" } },
+          ],
+        } as Transaction,
+      ],
+      people
+    );
+    expect(summary.totalOwed).toBe(0);
+    expect(summary.selfTotal).toBe(0);
+    expect(summary.byPerson.map((person) => person.total)).toEqual([289955, 289955]);
+  });
 });
 
 describe("computeSpendingByCategory", () => {

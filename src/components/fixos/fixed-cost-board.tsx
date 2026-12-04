@@ -4,6 +4,21 @@ import { formatCurrency } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
+function ShareLine({ transactions }: { transactions: FixedCostTransaction[] }) {
+  const totals = new Map<string, number>();
+  for (const tx of transactions) {
+    for (const share of tx.shares ?? []) {
+      totals.set(share.name, (totals.get(share.name) ?? 0) + share.amountCents);
+    }
+  }
+  if (totals.size === 0) return null;
+  return (
+    <p className="mt-1 text-sm">
+      {[...totals.entries()].map(([name, cents]) => `${name} ${formatCurrency(cents)}`).join(" · ")}
+    </p>
+  );
+}
+
 function differenceLabel(cents: number) {
   if (cents === 0) return "no estimado";
   if (cents > 0) return `acima ${formatCurrency(cents)}`;
@@ -34,8 +49,9 @@ export function FixedCostBoard({
             <div>
               <CardTitle>{row.label}</CardTitle>
               <p className="mt-1 text-sm text-muted-foreground">
-                Estimado {formatCurrency(row.estimatedCents)} · gasto {formatCurrency(row.actualCents)}
+                Estimado {formatCurrency(row.estimatedCents)} · pago {formatCurrency(row.actualCents)}
               </p>
+              <ShareLine transactions={row.transactions} />
             </div>
             <Badge variant={row.differenceCents === 0 ? "success" : "warning"}>
               {differenceLabel(row.differenceCents)}
@@ -51,7 +67,14 @@ export function FixedCostBoard({
                     <Link href="/cartao/transacoes" className="hover:underline">
                       {tx.date} · {tx.description}
                     </Link>
-                    <span className="font-medium">{formatCurrency(tx.amountCents)}</span>
+                    <div className="text-right">
+                      <p className="font-medium">{formatCurrency(tx.amountCents)}</p>
+                      {tx.shares && tx.shares.length > 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          {tx.shares.map((share) => `${share.name} ${formatCurrency(share.amountCents)}`).join(" · ")}
+                        </p>
+                      ) : null}
+                    </div>
                   </li>
                 ))}
               </ul>

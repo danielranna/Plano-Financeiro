@@ -1,3 +1,4 @@
+import { isCostDivision } from "@/lib/splits/calculate";
 import type { Person, Transaction } from "@/types/database";
 
 export interface PersonOwedSummary {
@@ -383,6 +384,7 @@ export function computeTransactionSummary(
   let nubankTotal = 0;
   let grandTotal = 0;
   let totalOwed = 0;
+  let totalAllocated = 0;
   const personMap = new Map<string, PersonOwedSummary>();
 
   for (const person of people) {
@@ -403,8 +405,11 @@ export function computeTransactionSummary(
       nubankTotal += tx.amount_cents;
     }
 
+    const splitAmounts = (tx.splits ?? []).map((split) => split.amount_cents);
+    const divided = isCostDivision(tx.amount_cents, splitAmounts);
     for (const split of tx.splits ?? []) {
-      totalOwed += split.amount_cents;
+      totalAllocated += split.amount_cents;
+      if (!divided) totalOwed += split.amount_cents;
       const personId = split.person_id;
       const existing = personMap.get(personId) ?? {
         personId,
@@ -426,7 +431,7 @@ export function computeTransactionSummary(
     nubankTotal,
     grandTotal,
     totalOwed,
-    selfTotal: grandTotal - totalOwed,
+    selfTotal: grandTotal - totalAllocated,
     byPerson,
   };
 }

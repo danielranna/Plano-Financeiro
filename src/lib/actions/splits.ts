@@ -6,6 +6,7 @@ import { getActiveScope } from "@/lib/scope";
 import { getProfile } from "@/lib/actions/profile";
 import { merchantKeyFromDescription, merchantKeysForRuleLookup } from "@/lib/merchants/normalize";
 import {
+  isCostDivision,
   validateSplits,
   type SplitInput,
 } from "@/lib/splits/calculate";
@@ -116,6 +117,8 @@ export async function assignSplits(params: {
   }
 
   revalidatePath("/cartao/transacoes");
+  revalidatePath("/fixos");
+  revalidatePath("/relatorio");
   revalidatePath("/");
 }
 
@@ -128,6 +131,8 @@ export async function clearSplits(transactionIds: string[]) {
 
   if (error) throw new Error(error.message);
   revalidatePath("/cartao/transacoes");
+  revalidatePath("/fixos");
+  revalidatePath("/relatorio");
   revalidatePath("/");
 }
 
@@ -165,27 +170,31 @@ export async function getAmountsOwedByPerson(referenceMonth?: string) {
 
   const txIds = transactions.map((t) => t.id);
 
-  const { data: splits, error } = await supabase
-    .from("transaction_splits")
-    .select("amount_cents, person:people(id, name, color)")
-    .in("transaction_id", txIds);
+  const { data: rows, error } = await supabase
+    .from("transactions")
+    .select("id, amount_cents, splits:transaction_splits(amount_cents, person:people(id, name, color))")
+    .in("id", txIds);
 
   if (error) throw new Error(error.message);
 
   const map = new Map<string, { name: string; color: string; total: number }>();
 
-  for (const split of splits ?? []) {
-    const rawPerson = split.person;
-    const person = Array.isArray(rawPerson) ? rawPerson[0] : rawPerson;
-    if (!person?.id) continue;
+  for (const row of rows ?? []) {
+    const splits = row.splits ?? [];
+    if (isCostDivision(row.amount_cents, splits.map((split) => split.amount_cents))) continue;
+    for (const split of splits) {
+      const rawPerson = split.person;
+      const person = Array.isArray(rawPerson) ? rawPerson[0] : rawPerson;
+      if (!person?.id) continue;
 
-    const current = map.get(person.id) ?? {
-      name: person.name,
-      color: person.color,
-      total: 0,
-    };
-    current.total += split.amount_cents;
-    map.set(person.id, current);
+      const current = map.get(person.id) ?? {
+        name: person.name,
+        color: person.color,
+        total: 0,
+      };
+      current.total += split.amount_cents;
+      map.set(person.id, current);
+    }
   }
 
   return Array.from(map.values()).sort((a, b) => b.total - a.total);

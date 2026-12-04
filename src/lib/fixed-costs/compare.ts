@@ -4,12 +4,18 @@ export interface FixedCostChoice {
   estimatedCents: number;
 }
 
+export interface FixedCostShare {
+  name: string;
+  amountCents: number;
+}
+
 export interface FixedCostTransaction {
   id: string;
   description: string;
   date: string;
   amountCents: number;
   fixedEntryId: string | null;
+  shares?: FixedCostShare[];
 }
 
 export function compareFixedCost(estimatedCents: number, actualCents: number) {

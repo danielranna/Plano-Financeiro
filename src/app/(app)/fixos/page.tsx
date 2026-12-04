@@ -30,6 +30,12 @@ export default async function FixedCostsPage({
       date: tx.transaction_date,
       amountCents: tx.amount_cents,
       fixedEntryId: tx.fixed_entry_id ?? null,
+      shares: (tx.splits ?? [])
+        .filter((split) => split.person?.name)
+        .map((split) => ({
+          name: split.person?.name ?? "",
+          amountCents: split.amount_cents,
+        })),
     }));
 
   return (
@@ -38,7 +44,7 @@ export default async function FixedCostsPage({
         <div>
           <h1 className="text-2xl font-bold">Custos fixos</h1>
           <p className="text-muted-foreground">
-            O estimado vem do planejamento. O gasto é a soma dos lançamentos ligados àquele custo.
+            O estimado vem do planejamento e compara com o valor pago. Se o lançamento estiver dividido, a parte de cada pessoa aparece junto.
           </p>
         </div>
         <MonthNavigator year={year} month={month} basePath="/fixos" />

@@ -65,7 +65,7 @@ export function TransactionSummary({
           </div>
 
           <div className="space-y-3">
-            <h3 className="text-sm font-medium text-muted-foreground">Reembolso</h3>
+            <h3 className="text-sm font-medium text-muted-foreground">Por pessoa</h3>
             {summary.byPerson.length > 0 ? (
               summary.byPerson.map((person) => (
                 <div key={person.personId} className="flex items-center justify-between">
@@ -79,7 +79,7 @@ export function TransactionSummary({
                 </div>
               ))
             ) : (
-              <p className="text-sm text-muted-foreground">Nenhum reembolso atribuído</p>
+              <p className="text-sm text-muted-foreground">Nenhuma divisão neste período</p>
             )}
             {summary.totalOwed > 0 ? (
               <div className="flex justify-between border-t pt-2 text-sm">
