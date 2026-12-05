@@ -12,7 +12,7 @@ export default async function ProdutosPage() {
         <div>
           <h1 className="text-2xl font-bold">Produtos</h1>
           <p className="text-muted-foreground">
-            Um produto, várias marcas. Edite o nome, a unidade e as marcas. Pão francês pode ficar sem marca.
+            O produto é o que você compra, como ovo ou sabão em pó. Os nomes da nota ficam ligados a ele, mesmo quando o mercado escreve diferente.
           </p>
         </div>
         <Button variant="outline" asChild>
@@ -25,6 +25,7 @@ export default async function ProdutosPage() {
           name: product.name,
           defaultUnit: product.default_unit,
           brands: product.brands,
+          aliases: product.aliases,
         }))}
       />
     </div>

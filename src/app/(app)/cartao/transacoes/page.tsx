@@ -38,7 +38,6 @@ export default async function TransactionsPage({
         cards={cards}
         people={people}
         detailedTransactionIds={purchaseMarks.detailedIds}
-        closedTransactionIds={purchaseMarks.closedIds}
         initialMonth={params.mes}
         initialDetailFilter={
           params.detalhe === "faltando" ? "open" : params.detalhe === "detalhado" ? "closed" : "all"

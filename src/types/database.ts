@@ -352,6 +352,7 @@ export interface CatalogProduct {
   name: string;
   default_unit: string;
   brands: string[];
+  aliases: string[];
   created_at: string;
 }
 

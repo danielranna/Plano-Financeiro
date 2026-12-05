@@ -122,4 +122,47 @@ describe("purchase prices", () => {
     expect(groups[0].cheapestCents).toBe(649);
     expect(groups[0].points.map((point) => point.brand).sort()).toEqual(["Camil", "Tio João"]);
   });
+
+  it("soma o gasto de nomes diferentes ligados ao mesmo produto", () => {
+    const purchases: PricePurchase[] = [
+      {
+        id: "p1",
+        transactionId: "t1",
+        storeId: "s1",
+        storeName: "Assaí",
+        purchasedAt: "2026-12-03",
+        items: [
+          {
+            id: "i1",
+            name: "Ovo vermelho",
+            compareKey: "ovo vermelho",
+            productId: "ovo",
+            productName: "Ovo",
+            categorySlug: "hortifruti",
+            quantity: 1,
+            unit: "un",
+            unitPriceCents: 1000,
+            totalCents: 1000,
+          },
+          {
+            id: "i2",
+            name: "Ovo branco",
+            compareKey: "ovo branco",
+            productId: "ovo",
+            productName: "Ovo",
+            categorySlug: "hortifruti",
+            quantity: 1,
+            unit: "un",
+            unitPriceCents: 1200,
+            totalCents: 1200,
+          },
+        ],
+      },
+    ];
+
+    const [group] = priceGroups(purchases);
+    expect(group.name).toBe("Ovo");
+    expect(group.spentCents).toBe(2200);
+    expect(group.points).toHaveLength(2);
+  });
 });

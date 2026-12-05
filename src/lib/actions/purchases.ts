@@ -6,7 +6,8 @@ import { getActiveScope } from "@/lib/scope";
 import { getProfile } from "@/lib/actions/profile";
 import { classifyTransactions } from "@/lib/actions/transactions";
 import { ITEM_UNITS } from "@/lib/purchases/catalog";
-import { compareKey, itemsTotalCents, lineTotalCents, settledItemsCents, statementDifferenceCents } from "@/lib/purchases/prices";
+import { matchProduct } from "@/lib/purchases/identity";
+import { compareKey, lineTotalCents } from "@/lib/purchases/prices";
 import type { CatalogProduct, Purchase, PurchaseDraftItem, Store } from "@/types/database";
 
 const PURCHASE_SELECT =
@@ -14,6 +15,10 @@ const PURCHASE_SELECT =
 
 function missingDiscountColumn(error: { code?: string; message: string }) {
   return error.code === "42703" || /discount_cents/i.test(error.message);
+}
+
+function missingAliasTable(error: { code?: string; message: string }) {
+  return missingPurchaseTable(error) || /product_aliases/i.test(error.message);
 }
 
 function missingPurchaseTable(error: { code?: string; message: string }) {
@@ -115,6 +120,22 @@ export async function listProducts(): Promise<CatalogProduct[]> {
       }
     }
   }
+  const aliasesByProduct = new Map<string, string[]>();
+  if (ids.length > 0) {
+    const { data: aliasRows, error: aliasError } = await supabase
+      .from("product_aliases")
+      .select("product_id, alias")
+      .in("product_id", ids);
+    if (aliasError) {
+      if (!missingAliasTable(aliasError)) throw new Error(aliasError.message);
+    } else {
+      for (const row of aliasRows ?? []) {
+        const list = aliasesByProduct.get(row.product_id as string) ?? [];
+        list.push(row.alias as string);
+        aliasesByProduct.set(row.product_id as string, list);
+      }
+    }
+  }
   return products.map((product) => ({
     id: product.id,
     user_id: product.user_id,
@@ -126,6 +147,7 @@ export async function listProducts(): Promise<CatalogProduct[]> {
     brands: (brandsByProduct.get(product.id) ?? (product.brand ? [product.brand] : [])).sort((a, b) =>
       a.localeCompare(b, "pt-BR")
     ),
+    aliases: (aliasesByProduct.get(product.id) ?? []).sort((a, b) => a.localeCompare(b, "pt-BR")),
   }));
 }
 
@@ -187,19 +209,10 @@ export async function listPurchaseMarks(): Promise<{
   const closedIds: string[] = [];
   for (const row of loaded.data ?? []) {
     const transactionId = row.transaction_id as string;
-    detailedIds.push(transactionId);
     const itemRows = (row.items ?? []) as Array<{ total_price_cents: number | string }>;
-    const summed = settledItemsCents(
-      itemsTotalCents(itemRows.map((item) => ({ totalPriceCents: Number(item.total_price_cents) }))),
-      Number("discount_cents" in row ? row.discount_cents ?? 0 : 0)
-    );
-    const transaction = row.transaction as { amount_cents?: number } | { amount_cents?: number }[] | null;
-    const amountCents = Array.isArray(transaction)
-      ? transaction[0]?.amount_cents ?? 0
-      : transaction?.amount_cents ?? 0;
-    if (itemRows.length > 0 && statementDifferenceCents(amountCents, summed) === 0) {
-      closedIds.push(transactionId);
-    }
+    if (itemRows.length === 0) continue;
+    detailedIds.push(transactionId);
+    closedIds.push(transactionId);
   }
 
   return { detailedIds, closedIds };
@@ -411,6 +424,34 @@ async function ensureBrand(productId: string, brand: string | null) {
   if (error) throw new Error(migrationHint(error) ?? error.message);
 }
 
+async function ensureAlias(productId: string, alias: string, optional = false) {
+  const name = alias.trim().replace(/\s{2,}/g, " ");
+  const aliasKey = compareKey(name);
+  if (!name || !aliasKey) return;
+  const supabase = await createClient();
+  const { data: existing, error: existingError } = await supabase
+    .from("product_aliases")
+    .select("id")
+    .eq("product_id", productId)
+    .eq("alias_key", aliasKey)
+    .maybeSingle();
+  if (existingError) {
+    if (optional && missingAliasTable(existingError)) return;
+    throw new Error(
+      missingAliasTable(existingError) ? "Rode a migration 017_product_aliases.sql no Supabase" : existingError.message
+    );
+  }
+  if (existing) return;
+  const { error } = await supabase
+    .from("product_aliases")
+    .insert({ product_id: productId, alias: name, alias_key: aliasKey });
+  if (error?.code === "23505") return;
+  if (error && optional && missingAliasTable(error)) return;
+  if (error) {
+    throw new Error(missingAliasTable(error) ? "Rode a migration 017_product_aliases.sql no Supabase" : error.message);
+  }
+}
+
 export async function saveCatalogProduct(input: { name: string; unit: string; brands: string }) {
   const unit = ITEM_UNITS.includes(input.unit as (typeof ITEM_UNITS)[number]) ? input.unit : "un";
   const productId = await findOrCreateProduct({ name: input.name, unit });
@@ -429,14 +470,18 @@ export async function updateCatalogProduct(input: { id: string; name: string; un
   if (!name) throw new Error("Informe o produto");
   const unit = ITEM_UNITS.includes(input.unit as (typeof ITEM_UNITS)[number]) ? input.unit : "un";
 
+  const { data: current, error: currentError } = await supabase
+    .from("products")
+    .select("name")
+    .eq("id", input.id)
+    .maybeSingle();
+  if (currentError) throw new Error(migrationHint(currentError) ?? currentError.message);
+  if (current?.name && compareKey(current.name) !== compareKey(name)) {
+    await ensureAlias(input.id, current.name, true);
+  }
+
   const { error } = await supabase.from("products").update({ name, default_unit: unit }).eq("id", input.id);
   if (error) throw new Error(migrationHint(error) ?? error.message);
-
-  const { error: itemsError } = await supabase
-    .from("purchase_items")
-    .update({ name, compare_key: compareKey(name) })
-    .eq("product_id", input.id);
-  if (itemsError) throw new Error(itemsError.message);
   revalidatePurchasePaths();
 }
 
@@ -451,6 +496,57 @@ export async function deleteCatalogProduct(id: string) {
 export async function addProductBrand(input: { productId: string; name: string }) {
   await requireProfile();
   await ensureBrand(input.productId, input.name);
+  revalidatePurchasePaths();
+}
+
+export async function addProductAlias(input: { productId: string; alias: string }) {
+  await requireProfile();
+  await ensureAlias(input.productId, input.alias);
+  revalidatePurchasePaths();
+}
+
+export async function removeProductAlias(input: { productId: string; alias: string }) {
+  const supabase = await createClient();
+  await requireProfile();
+  const aliasKey = compareKey(input.alias);
+  if (!aliasKey) return;
+  const { error } = await supabase
+    .from("product_aliases")
+    .delete()
+    .eq("product_id", input.productId)
+    .eq("alias_key", aliasKey);
+  if (error) {
+    throw new Error(missingAliasTable(error) ? "Rode a migration 017_product_aliases.sql no Supabase" : error.message);
+  }
+  revalidatePurchasePaths();
+}
+
+export async function joinProducts(input: { productIds: string[]; name: string }) {
+  await requireProfile();
+  const ids = [...new Set(input.productIds)];
+  const name = input.name.trim().replace(/\s{2,}/g, " ");
+  if (ids.length < 2) throw new Error("Escolha pelo menos dois produtos");
+  if (!name) throw new Error("Informe o nome do produto");
+
+  const products = await listProducts();
+  const chosen = products.filter((product) => ids.includes(product.id));
+  if (chosen.length < 2) throw new Error("Não encontrei esses produtos");
+  const keep = chosen.find((product) => compareKey(product.name) === compareKey(name)) ?? chosen[0];
+  if (compareKey(keep.name) !== compareKey(name)) {
+    await updateCatalogProduct({ id: keep.id, name, unit: keep.default_unit });
+  }
+
+  const supabase = await createClient();
+  for (const product of chosen) {
+    if (compareKey(product.name) !== compareKey(name)) await ensureAlias(keep.id, product.name, true);
+    for (const alias of product.aliases) await ensureAlias(keep.id, alias, true);
+    for (const brand of product.brands) await ensureBrand(keep.id, brand);
+    if (product.id === keep.id) continue;
+    const { error } = await supabase.from("purchase_items").update({ product_id: keep.id }).eq("product_id", product.id);
+    if (error) throw new Error(error.message);
+    const { error: deleteError } = await supabase.from("products").delete().eq("id", product.id);
+    if (deleteError) throw new Error(deleteError.message);
+  }
   revalidatePurchasePaths();
 }
 
@@ -584,11 +680,25 @@ export async function savePurchaseDetail(input: {
 
   if (!purchaseId) throw new Error("Não foi possível salvar a compra");
 
+  const catalog = (await listProducts()).map((product) => ({
+    id: product.id,
+    name: product.name,
+    key: compareKey(product.name),
+    aliasKeys: product.aliases.map((alias) => compareKey(alias)),
+  }));
   const productIds = new Map<string, string>();
   for (const item of items) {
     const identity = compareKey(item.name);
     if (!productIds.has(identity)) {
-      productIds.set(identity, await findOrCreateProduct({ name: item.name, unit: item.unit }));
+      const matched = matchProduct(item.name, catalog);
+      if (matched) {
+        productIds.set(identity, matched.id);
+        if (compareKey(item.name) !== matched.key) await ensureAlias(matched.id, item.name, true);
+      } else {
+        const created = await findOrCreateProduct({ name: item.name, unit: item.unit });
+        productIds.set(identity, created);
+        catalog.push({ id: created, name: item.name, key: identity, aliasKeys: [] });
+      }
     }
     await ensureBrand(productIds.get(identity) as string, item.brand);
   }

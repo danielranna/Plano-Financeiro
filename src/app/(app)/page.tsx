@@ -88,7 +88,7 @@ export default async function DashboardPage({
     };
   });
 
-  const closed = new Set(purchaseMarks.closedIds);
+  const closed = new Set(purchaseMarks.detailedIds);
   const debitTransactions = transactions.filter((tx) => tx.account?.account_type === "checking");
   const creditTransactions = transactions.filter((tx) => tx.account?.account_type !== "checking");
   const debitTotal = debitTransactions.reduce((sum, tx) => sum + tx.amount_cents, 0);
@@ -136,7 +136,7 @@ export default async function DashboardPage({
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Compras que fecharam
+              Compras detalhadas
             </CardTitle>
           </CardHeader>
           <CardContent>

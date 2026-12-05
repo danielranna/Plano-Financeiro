@@ -5,10 +5,13 @@ export interface PriceItem {
   name: string;
   brand?: string | null;
   compareKey: string;
+  productId?: string | null;
+  productName?: string | null;
   categorySlug: string;
   quantity: number;
   unit: string;
   unitPriceCents: number;
+  totalCents?: number;
 }
 
 export interface PricePurchase {
@@ -41,6 +44,7 @@ export interface PriceGroup {
   points: PricePoint[];
   cheapestCents: number;
   highestCents: number;
+  spentCents: number;
 }
 
 export function compareKey(name: string): string {
@@ -95,17 +99,20 @@ export function priceGroups(purchases: PricePurchase[]): PriceGroup[] {
 
   for (const purchase of purchases) {
     for (const item of purchase.items) {
-      const key = compareKey(item.name);
+      const productName = item.productName?.trim() || "";
+      const key = item.productId ? `product:${item.productId}` : compareKey(item.name);
       const priced = canonicalPrice(item.unit, item.unitPriceCents);
       const brand = item.brand?.trim() || null;
+      const lineCents = item.totalCents ?? lineTotalCents(item.quantity, item.unitPriceCents);
       const current = groups.get(key) ?? {
         key,
-        name: item.name.trim(),
+        name: productName || item.name.trim(),
         category: productCategoryBySlug(item.categorySlug),
         unit: priced.unit,
         points: [],
         cheapestCents: priced.unitPriceCents,
         highestCents: priced.unitPriceCents,
+        spentCents: 0,
       };
       current.points.push({
         purchaseId: purchase.id,
@@ -119,6 +126,7 @@ export function priceGroups(purchases: PricePurchase[]): PriceGroup[] {
         name: item.name.trim(),
         brand,
       });
+      current.spentCents += lineCents;
       if (priced.unit === current.unit) {
         current.cheapestCents = Math.min(current.cheapestCents, priced.unitPriceCents);
         current.highestCents = Math.max(current.highestCents, priced.unitPriceCents);
@@ -130,7 +138,7 @@ export function priceGroups(purchases: PricePurchase[]): PriceGroup[] {
   for (const group of groups.values()) {
     group.points.sort((a, b) => b.date.localeCompare(a.date) || a.unitPriceCents - b.unitPriceCents);
     const latest = group.points[0];
-    if (latest) group.name = latest.name;
+    if (latest && !group.key.startsWith("product:")) group.name = latest.name;
   }
 
   return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));

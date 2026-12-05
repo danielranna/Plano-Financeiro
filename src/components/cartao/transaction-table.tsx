@@ -54,7 +54,6 @@ export function TransactionTable({
   cards,
   people,
   detailedTransactionIds,
-  closedTransactionIds,
   initialMonth,
   initialDetailFilter = "all",
 }: {
@@ -64,7 +63,6 @@ export function TransactionTable({
   cards: CreditCard[];
   people: Person[];
   detailedTransactionIds: string[];
-  closedTransactionIds: string[];
   initialMonth?: string;
   initialDetailFilter?: "all" | "open" | "closed";
 }) {
@@ -85,7 +83,6 @@ export function TransactionTable({
   const [originFilter, setOriginFilter] = useState("all");
   const [pending, startTransition] = useTransition();
   const detailed = useMemo(() => new Set(detailedTransactionIds), [detailedTransactionIds]);
-  const closed = useMemo(() => new Set(closedTransactionIds), [closedTransactionIds]);
 
   const months = useMemo(() => {
     const set = new Set(
@@ -116,8 +113,9 @@ export function TransactionTable({
       }
       if (uncategorizedOnly && tx.category_id) return false;
       const linkedToFixedCost = Boolean(tx.fixed_entry_id || tx.fixed_entry);
-      if (detailFilter === "open" && (closed.has(tx.id) || linkedToFixedCost)) return false;
-      if (detailFilter === "closed" && !closed.has(tx.id) && !linkedToFixedCost) return false;
+      const done = detailed.has(tx.id) || linkedToFixedCost;
+      if (detailFilter === "open" && done) return false;
+      if (detailFilter === "closed" && !done) return false;
       return true;
     });
   }, [
@@ -129,7 +127,7 @@ export function TransactionTable({
     personFilter,
     uncategorizedOnly,
     detailFilter,
-    closed,
+    detailed,
   ]);
 
   const detailMonthTransactions = useMemo(() => {
@@ -449,7 +447,7 @@ export function TransactionTable({
                   <TableCell>
                     <div className="flex flex-wrap items-center gap-2">
                       {tx.fixed_entry ? <Badge variant="secondary">{tx.fixed_entry.label}</Badge> : null}
-                      {closed.has(tx.id) && !tx.fixed_entry_id ? <Badge variant="success">detalhado</Badge> : null}
+                      {detailed.has(tx.id) && !tx.fixed_entry_id ? <Badge variant="success">detalhado</Badge> : null}
                       {detailed.has(tx.id) && !tx.fixed_entry_id ? (
                         <Button variant="outline" size="sm" asChild>
                           <Link href={`/compras/${tx.id}`}>Ver itens</Link>

@@ -36,7 +36,11 @@ export function PriceBoard({
     const needle = compareKey(query);
     return priceGroups(filtered).filter((group) => {
       if (!needle) return group.points.length > 1;
-      return group.key.includes(needle) || compareKey(group.name).includes(needle);
+      return (
+        group.key.includes(needle) ||
+        compareKey(group.name).includes(needle) ||
+        group.points.some((point) => compareKey(point.name).includes(needle))
+      );
     });
   }, [purchases, query, storeId]);
 
@@ -91,10 +95,14 @@ export function PriceBoard({
                     : ""}
                 </p>
               </div>
-              <p className="text-sm">
-                Menor preço{" "}
-                <span className="font-medium tabular-nums">{formatCurrency(group.cheapestCents)}</span>
-              </p>
+              <div className="text-right text-sm">
+                <p>
+                  Gasto <span className="font-medium tabular-nums">{formatCurrency(group.spentCents)}</span>
+                </p>
+                <p className="text-muted-foreground">
+                  Menor preço <span className="tabular-nums">{formatCurrency(group.cheapestCents)}</span>
+                </p>
+              </div>
             </div>
             <ul className="mt-4 divide-y">
               {group.points.map((point) => {
@@ -105,7 +113,8 @@ export function PriceBoard({
                 return (
                   <li key={point.itemId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                     <Link href={`/compras/${point.transactionId}`} className="hover:underline">
-                      {formatIsoDate(point.date)} · {point.storeName} · {point.brand ?? "sem marca"}
+                      {formatIsoDate(point.date)} · {point.storeName}
+                      {point.name !== group.name ? ` · ${point.name}` : ""} · {point.brand ?? "sem marca"}
                       {point.quantity !== 1 ? ` · ${point.quantity} ${point.unit}` : ""}
                     </Link>
                     <span className="tabular-nums">

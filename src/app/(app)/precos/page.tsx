@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PriceBoard } from "@/components/compras/price-board";
 import { StockAlerts } from "@/components/compras/stock-alerts";
 import { getCategories } from "@/lib/actions/categories";
-import { listPurchases } from "@/lib/actions/purchases";
+import { listProducts, listPurchases } from "@/lib/actions/purchases";
 import type { PricePurchase } from "@/lib/purchases/prices";
 import { usageForecasts, type UsageSample } from "@/lib/purchases/usage";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,12 @@ function todayInBrazil() {
 }
 
 export default async function PrecosPage() {
-  const [purchases, categories] = await Promise.all([listPurchases(), getCategories()]);
+  const [purchases, categories, products] = await Promise.all([
+    listPurchases(),
+    getCategories(),
+    listProducts(),
+  ]);
+  const productNames = new Map(products.map((product) => [product.id, product.name]));
   const rows: PricePurchase[] = purchases.map((purchase) => ({
     id: purchase.id,
     transactionId: purchase.transaction_id,
@@ -24,6 +29,9 @@ export default async function PrecosPage() {
       name: item.name,
       brand: item.brand,
       compareKey: item.compare_key,
+      productId: item.product_id,
+      productName: item.product_id ? productNames.get(item.product_id) ?? null : null,
+      totalCents: item.total_price_cents,
       categorySlug: item.category_slug,
       quantity: item.quantity,
       unit: item.unit,
@@ -37,7 +45,7 @@ export default async function PrecosPage() {
         <div>
           <h1 className="text-2xl font-bold">Preços</h1>
             <p className="text-muted-foreground">
-            Um produto, várias marcas e várias lojas. A média de uso diz quando o estoque está perto de acabar.
+            O gasto e o preço de cada produto, somando os nomes diferentes da nota. A média de uso diz quando o estoque está perto de acabar.
           </p>
         </div>
         <div className="flex gap-2">
