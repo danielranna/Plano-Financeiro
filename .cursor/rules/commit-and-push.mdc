@@ -1,0 +1,14 @@
+---
+description: Commit e push ao terminar uma alteração pedida
+alwaysApply: true
+---
+
+# Commit e push
+
+Quando terminar uma alteração de código que o usuário pediu, faça o commit e o push na branch atual, sem pedir confirmação.
+
+- Não faça isso se o usuário disser para não commitar, se não houver mudança, ou se o trabalho foi só leitura.
+- Não inclua `.env`, credenciais ou segredos.
+- Não altere a configuração do git, não use `--no-verify` e não faça force push.
+- Mensagem curta, em inglês ou no estilo do repositório, dizendo por que a mudança existe.
+- No PowerShell, passe a mensagem com here-string. Não use `&&`.
