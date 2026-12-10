@@ -5,13 +5,20 @@ import { createClient } from "@/lib/supabase/server";
 import { getActiveScope } from "@/lib/scope";
 import { getProfile } from "@/lib/actions/profile";
 import { classifyTransactions } from "@/lib/actions/transactions";
-import { ITEM_UNITS } from "@/lib/purchases/catalog";
+import { suggestStoreName, ITEM_UNITS } from "@/lib/purchases/catalog";
+import { purchaseFormValueFromPurchase } from "@/lib/purchases/form";
 import { matchProduct } from "@/lib/purchases/identity";
 import { compareKey, lineTotalCents } from "@/lib/purchases/prices";
+import {
+  establishmentKey,
+  wizardStores,
+  type DetailWizardData,
+  type EstablishmentPurchase,
+} from "@/lib/purchases/store-products";
 import type { CatalogProduct, Purchase, PurchaseDraftItem, Store } from "@/types/database";
 
 const PURCHASE_SELECT =
-  "*, store:stores(*), items:purchase_items(*), transaction:transactions(id, description, amount_cents, transaction_date, category:categories(name))";
+  "*, store:stores(*), items:purchase_items(*), transaction:transactions(id, description, merchant_key, amount_cents, transaction_date, category:categories(name))";
 
 function missingDiscountColumn(error: { code?: string; message: string }) {
   return error.code === "42703" || /discount_cents/i.test(error.message);
@@ -246,7 +253,7 @@ export async function getTransactionForPurchase(transactionId: string) {
   const { scope, householdId } = getActiveScope(profile);
   let query = supabase
     .from("transactions")
-    .select("id, description, transaction_date, amount_cents, category_id, account:accounts(name), card:cards(name), category:categories(name)")
+    .select("id, description, merchant_key, transaction_date, amount_cents, category_id, account:accounts(name), card:cards(name), category:categories(name)")
     .eq("id", transactionId);
   if (scope === "household" && householdId) {
     query = query.eq("scope", "household").eq("household_id", householdId);
@@ -273,6 +280,58 @@ export async function getTransactionForPurchase(transactionId: string) {
     cardName: cardName ?? null,
     categoryId: (data.category_id as string | null) ?? null,
     categoryName: categoryName ?? null,
+    merchantKey: (data.merchant_key as string) ?? "",
+  };
+}
+
+export async function getDetailWizardData(transactionId: string): Promise<DetailWizardData | null> {
+  const transaction = await getTransactionForPurchase(transactionId);
+  if (!transaction) return null;
+
+  const [purchase, purchases] = await Promise.all([
+    getPurchaseByTransaction(transactionId),
+    listPurchases(),
+  ]);
+  const form = purchase ? purchaseFormValueFromPurchase(purchase) : null;
+  const suggested = suggestStoreName(transaction.description);
+  const displayName = form?.storeName.trim() || suggested;
+  const rows: EstablishmentPurchase[] = purchases.map((row) => ({
+    transactionId: row.transaction_id,
+    storeName: row.store?.name ?? "",
+    city: row.store?.city ?? null,
+    merchantKey: row.transaction?.merchant_key ?? null,
+    description: row.transaction?.description ?? "",
+    items: (row.items ?? []).map((item) => ({
+      productId: item.product_id,
+      name: item.name,
+      brand: item.brand,
+      unit: item.unit,
+      categorySlug: item.category_slug,
+    })),
+  }));
+  const stores = wizardStores(rows, {
+    storeName: displayName,
+    merchantKey: transaction.merchantKey,
+  });
+  const known = stores.find((store) => establishmentKey(store.name) === establishmentKey(displayName));
+  const storeName = form?.storeName.trim() || known?.name || suggested;
+
+  return {
+    storeName,
+    city: form?.city || known?.city || "",
+    purchasedAt: form?.purchasedAt || transaction.transactionDate.slice(0, 10),
+    notes: form?.notes ?? "",
+    discountCents: purchase?.discount_cents ?? 0,
+    hasExisting: (form?.items.length ?? 0) > 0,
+    items: (form?.items ?? []).map((item) => ({
+      name: item.name,
+      brand: item.brand,
+      categorySlug: item.categorySlug,
+      quantity: item.quantity,
+      unit: item.unit,
+      unitPrice: item.unitPrice,
+    })),
+    stores,
   };
 }
 

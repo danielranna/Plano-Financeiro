@@ -1,10 +1,9 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import Link from "next/link";
-import { Plus } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { DetailKindDialog } from "@/components/cartao/detail-kind-dialog";
+import { DetailWizardDialog } from "@/components/cartao/detail-wizard-dialog";
 import { ManualTransactionDialog } from "@/components/cartao/manual-transaction-dialog";
 import { classifyTransactions } from "@/lib/actions/transactions";
 import { SplitDialog } from "@/components/cartao/split-dialog";
@@ -39,6 +38,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 function getLatestReferenceMonth(transactions: Transaction[]): string {
   const months = [
@@ -189,14 +194,14 @@ export function TransactionTable({
         categories={categories}
         people={people}
       />
-      <DetailKindDialog
+      <DetailWizardDialog
+        key={detailTx?.id ?? "none"}
         open={Boolean(detailTx)}
         onOpenChange={(open) => {
           if (!open) setDetailTx(null);
         }}
         transaction={detailTx}
         monthTransactions={detailMonthTransactions}
-        hasPurchaseDetail={detailTx ? detailed.has(detailTx.id) : false}
       />
       <Card>
         <CardHeader>
@@ -372,7 +377,7 @@ export function TransactionTable({
                 <TableHead>Divisão</TableHead>
                 <TableHead>Parcela</TableHead>
                 <TableHead className="text-right">Valor</TableHead>
-                <TableHead>Detalhe</TableHead>
+                <TableHead>Ações</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -448,17 +453,24 @@ export function TransactionTable({
                     <div className="flex flex-wrap items-center gap-2">
                       {tx.fixed_entry ? <Badge variant="secondary">{tx.fixed_entry.label}</Badge> : null}
                       {detailed.has(tx.id) && !tx.fixed_entry_id ? <Badge variant="success">detalhado</Badge> : null}
-                      {detailed.has(tx.id) && !tx.fixed_entry_id ? (
-                        <Button variant="outline" size="sm" asChild>
-                          <Link href={`/compras/${tx.id}`}>Ver itens</Link>
-                        </Button>
-                      ) : null}
-                      <Button variant="outline" size="sm" onClick={() => setSplitTargets([tx])}>
-                        Dividir
-                      </Button>
-                      <Button variant="outline" size="sm" onClick={() => setDetailTx(tx)}>
-                        {tx.fixed_entry_id ? "Fixo" : detailed.has(tx.id) ? "Tipo" : "Detalhar"}
-                      </Button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="outline" size="sm">
+                            Opções
+                            <ChevronDown />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onSelect={() => window.setTimeout(() => setSplitTargets([tx]), 0)}>
+                            Dividir
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => window.setTimeout(() => setDetailTx(tx), 0)}
+                          >
+                            {tx.fixed_entry_id || detailed.has(tx.id) ? "Editar detalhe" : "Detalhar"}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </TableCell>
                 </TableRow>

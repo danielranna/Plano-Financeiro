@@ -28,7 +28,7 @@ export default async function TransactionsPage({
       <div>
         <h1 className="text-2xl font-bold">Transações</h1>
         <p className="text-muted-foreground">
-          Tudo que foi pago aparece aqui. No detalhe, compra variável vai para Compras e custo fixo vai para Custos fixos.
+          Tudo que foi pago aparece aqui. Em Opções, divida o valor ou detalhe a compra sem sair da lista.
         </p>
       </div>
       <TransactionTable

@@ -388,6 +388,7 @@ export interface Purchase {
   transaction?: {
     id: string;
     description: string;
+    merchant_key?: string;
     amount_cents: number;
     transaction_date: string;
     category?: { name: string } | { name: string }[] | null;
