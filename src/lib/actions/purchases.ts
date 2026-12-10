@@ -11,6 +11,7 @@ import { matchProduct } from "@/lib/purchases/identity";
 import { compareKey, lineTotalCents } from "@/lib/purchases/prices";
 import {
   establishmentKey,
+  productsForCategory,
   wizardStores,
   type DetailWizardData,
   type EstablishmentPurchase,
@@ -48,6 +49,14 @@ function revalidatePurchasePaths() {
 
 function asNumber(value: number | string): number {
   return typeof value === "number" ? value : Number(value);
+}
+
+function categoryLabel(
+  category: { name?: string } | { name?: string }[] | null | undefined
+): string | null {
+  if (!category) return null;
+  const row = Array.isArray(category) ? category[0] : category;
+  return row?.name ?? null;
 }
 
 function normalizePurchase(row: Purchase): Purchase {
@@ -301,6 +310,7 @@ export async function getDetailWizardData(transactionId: string): Promise<Detail
     city: row.store?.city ?? null,
     merchantKey: row.transaction?.merchant_key ?? null,
     description: row.transaction?.description ?? "",
+    transactionCategoryName: categoryLabel(row.transaction?.category),
     items: (row.items ?? []).map((item) => ({
       productId: item.product_id,
       name: item.name,
@@ -323,6 +333,11 @@ export async function getDetailWizardData(transactionId: string): Promise<Detail
     notes: form?.notes ?? "",
     discountCents: purchase?.discount_cents ?? 0,
     hasExisting: (form?.items.length ?? 0) > 0,
+    categoryName: transaction.categoryName,
+    categoryProducts: productsForCategory(rows, {
+      id: transaction.categoryId,
+      name: transaction.categoryName,
+    }),
     items: (form?.items ?? []).map((item) => ({
       name: item.name,
       brand: item.brand,

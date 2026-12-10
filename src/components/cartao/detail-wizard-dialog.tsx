@@ -17,6 +17,7 @@ import { compareKey, lineTotalCents, settledItemsCents, statementDifferenceCents
 import {
   defaultVariableLines,
   establishmentKey,
+  filterProductsByQuery,
   productsForStore,
   type DetailWizardData,
   type WizardLineDraft,
@@ -221,9 +222,11 @@ export function DetailWizardDialog({
       current.map((item) => {
         if (item.key !== key) return item;
         const next = { ...item, ...patch };
-        if (patch.name != null && item.catalogKey) {
-          const product = storeProducts.find((entry) => entry.key === item.catalogKey);
-          if (product && compareKey(product.name) !== compareKey(next.name)) next.catalogKey = undefined;
+        if (patch.catalogKey === undefined && patch.name != null && item.catalogKey) {
+          const known = [...storeProducts, ...(data?.categoryProducts ?? [])].find(
+            (entry) => entry.key === item.catalogKey
+          );
+          if (known && compareKey(known.name) !== compareKey(next.name)) next.catalogKey = undefined;
         }
         return next;
       })
@@ -484,7 +487,9 @@ export function DetailWizardDialog({
             ) : null}
             {!loading && !data?.hasExisting && storeProducts.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                Nenhum produto neste estabelecimento ainda. Informe o desta compra.
+                {data?.categoryName
+                  ? `Nenhum produto nesta loja. A lista é dos produtos de ${data.categoryName}, inclusive de outras lojas. Se não achar, adicione um novo.`
+                  : "Nenhum produto neste estabelecimento ainda. Informe o desta compra."}
               </p>
             ) : null}
             {!loading && storeProducts.length > 1 ? (
@@ -538,11 +543,20 @@ export function DetailWizardDialog({
                   </button>
                 </div>
                 <div className="grid gap-2 md:grid-cols-12">
-                  <Input
-                    className="md:col-span-4"
-                    placeholder="Produto"
-                    value={item.name}
-                    onChange={(event) => updateItem(item.key, { name: event.target.value })}
+                  <ProductSuggest
+                    name={item.name}
+                    categoryName={data?.categoryName ?? transaction.category?.name ?? null}
+                    products={data?.categoryProducts ?? []}
+                    onNameChange={(name) => updateItem(item.key, { name })}
+                    onPick={(product) =>
+                      updateItem(item.key, {
+                        name: product.name,
+                        brand: product.brand || item.brand,
+                        unit: product.unit || item.unit,
+                        categorySlug: item.categorySlug || product.categorySlug,
+                        catalogKey: product.key,
+                      })
+                    }
                   />
                   <Input
                     className="md:col-span-3"
@@ -639,7 +653,92 @@ function suggestFallback(transaction: Transaction): DetailWizardData {
     notes: "",
     discountCents: 0,
     hasExisting: false,
+    categoryName: transaction.category?.name ?? null,
+    categoryProducts: [],
     items: defaultVariableLines([], transaction.amount_cents, transaction.category_id ?? ""),
     stores: [],
   };
+}
+
+function ProductSuggest({
+  name,
+  categoryName,
+  products,
+  onNameChange,
+  onPick,
+}: {
+  name: string;
+  categoryName: string | null;
+  products: WizardStoreProduct[];
+  onNameChange: (name: string) => void;
+  onPick: (product: WizardStoreProduct) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const matches = filterProductsByQuery(products, name);
+  const exact = products.some((product) => compareKey(product.name) === compareKey(name));
+  const showAdd = name.trim().length > 0 && !exact;
+  const showList = open && (matches.length > 0 || showAdd || products.length === 0);
+
+  function choose(product: WizardStoreProduct) {
+    onPick(product);
+    setOpen(false);
+  }
+
+  return (
+    <div className="md:col-span-4">
+      <Input
+        placeholder={categoryName ? `Produto de ${categoryName}` : "Produto"}
+        value={name}
+        aria-expanded={showList}
+        onFocus={() => setOpen(true)}
+        onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+        onChange={(event) => {
+          onNameChange(event.target.value);
+          setOpen(true);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setOpen(false);
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          if (matches[0]) choose(matches[0]);
+          else setOpen(false);
+        }}
+      />
+      {showList ? (
+        <div className="mt-1 max-h-40 overflow-y-auto rounded-md border bg-popover">
+          {matches.length > 0 ? (
+            <ul>
+              {matches.map((product) => (
+                <li key={product.key}>
+                  <button
+                    type="button"
+                    className="flex w-full px-3 py-2 text-left text-sm hover:bg-accent"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => choose(product)}
+                  >
+                    {product.name}
+                    {product.brand ? ` · ${product.brand}` : ""}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="px-3 py-2 text-sm text-muted-foreground">
+              {categoryName ? `Nenhum produto em ${categoryName} ainda.` : "Nenhum produto cadastrado ainda."}
+            </p>
+          )}
+          {showAdd ? (
+            <button
+              type="button"
+              className="flex w-full border-t px-3 py-2 text-left text-sm font-medium hover:bg-accent"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setOpen(false)}
+            >
+              Adicionar {name.trim()}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
 }

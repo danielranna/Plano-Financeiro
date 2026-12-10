@@ -17,6 +17,7 @@ export interface EstablishmentPurchase {
   city: string | null;
   merchantKey: string | null;
   description: string;
+  transactionCategoryName?: string | null;
   items: EstablishmentItem[];
 }
 
@@ -51,6 +52,8 @@ export interface DetailWizardData {
   notes: string;
   discountCents: number;
   hasExisting: boolean;
+  categoryName: string | null;
+  categoryProducts: WizardStoreProduct[];
   items: WizardLineDraft[];
   stores: WizardStore[];
 }
@@ -147,6 +150,44 @@ export function productsForStore(stores: WizardStore[], storeName: string): Wiza
   const key = establishmentKey(storeName);
   if (!key) return [];
   return stores.find((store) => establishmentKey(store.name) === key)?.products ?? [];
+}
+
+function sameLabel(left: string | null | undefined, right: string | null | undefined): boolean {
+  const a = compareKey(left ?? "");
+  const b = compareKey(right ?? "");
+  return a.length > 0 && a === b;
+}
+
+/** Produtos já lançados nessa categoria, em qualquer loja. */
+export function productsForCategory(
+  purchases: EstablishmentPurchase[],
+  category: { id: string | null; name: string | null }
+): WizardStoreProduct[] {
+  const list: WizardStoreProduct[] = [];
+  for (const purchase of purchases) {
+    const purchaseInCategory = sameLabel(purchase.transactionCategoryName, category.name);
+    for (const item of purchase.items) {
+      const itemInCategory =
+        (category.id != null && category.id.length > 0 && item.categorySlug === category.id) ||
+        sameLabel(item.categorySlug, category.name);
+      if (!purchaseInCategory && !itemInCategory) continue;
+      addProduct(list, item);
+    }
+  }
+  return list.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+}
+
+export function filterProductsByQuery(products: WizardStoreProduct[], query: string): WizardStoreProduct[] {
+  const key = compareKey(query);
+  if (!key) return products;
+  return products
+    .filter((product) => compareKey(product.name).includes(key) || compareKey(product.brand).includes(key))
+    .sort((a, b) => {
+      const aStart = compareKey(a.name).startsWith(key) ? 0 : 1;
+      const bStart = compareKey(b.name).startsWith(key) ? 0 : 1;
+      if (aStart !== bStart) return aStart - bStart;
+      return a.name.localeCompare(b.name, "pt-BR");
+    });
 }
 
 export function defaultVariableLines(

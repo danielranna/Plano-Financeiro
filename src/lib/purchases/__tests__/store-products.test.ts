@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   defaultVariableLines,
+  filterProductsByQuery,
+  productsForCategory,
   productsForStore,
   wizardStores,
   type EstablishmentPurchase,
+  type WizardStoreProduct,
 } from "@/lib/purchases/store-products";
 
 function purchase(partial: Partial<EstablishmentPurchase> & Pick<EstablishmentPurchase, "storeName" | "items">): EstablishmentPurchase {
@@ -13,6 +16,7 @@ function purchase(partial: Partial<EstablishmentPurchase> & Pick<EstablishmentPu
     city: partial.city ?? null,
     merchantKey: partial.merchantKey ?? null,
     description: partial.description ?? partial.storeName,
+    transactionCategoryName: partial.transactionCategoryName ?? null,
     items: partial.items,
   };
 }
@@ -118,5 +122,41 @@ describe("produtos do estabelecimento", () => {
       name: "",
       unitPrice: "40,18",
     });
+  });
+
+  it("lista produtos da categoria em outras lojas e ignora outra categoria", () => {
+    const purchases = [
+      purchase({
+        storeName: "Padaria do Bairro",
+        transactionCategoryName: "Padaria",
+        items: [
+          { productId: "pao", name: "Pão", brand: null, unit: "un", categorySlug: "cat-padaria" },
+          { productId: "sonho", name: "Sonho", brand: null, unit: "un", categorySlug: "cat-padaria" },
+        ],
+      }),
+      purchase({
+        storeName: "Outra Padaria",
+        transactionCategoryName: "Padaria",
+        items: [{ productId: "frances", name: "Pão francês", brand: null, unit: "un", categorySlug: "padaria" }],
+      }),
+      purchase({
+        storeName: "Bella Farma",
+        transactionCategoryName: "Saúde",
+        items: [{ productId: "dip", name: "Dipirona", brand: null, unit: "un", categorySlug: "saude" }],
+      }),
+    ];
+
+    expect(
+      productsForCategory(purchases, { id: "cat-padaria", name: "Padaria" }).map((product) => product.name)
+    ).toEqual(["Pão", "Pão francês", "Sonho"]);
+  });
+
+  it("ao escrever pao encontra o pão já cadastrado", () => {
+    const products: WizardStoreProduct[] = [
+      { key: "sonho", productId: "sonho", name: "Sonho", brand: "", unit: "un", categorySlug: "padaria" },
+      { key: "pao", productId: "pao", name: "Pão", brand: "", unit: "un", categorySlug: "padaria" },
+      { key: "frances", productId: "frances", name: "Pão francês", brand: "", unit: "un", categorySlug: "padaria" },
+    ];
+    expect(filterProductsByQuery(products, "pao").map((product) => product.name)).toEqual(["Pão", "Pão francês"]);
   });
 });
